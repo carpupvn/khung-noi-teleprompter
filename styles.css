@@ -624,14 +624,14 @@ body[data-theme="peach"] .calibration-button.is-measuring { background: #b9524e;
   bottom: 12px;
   width: min(calc(100vw - 32px), 560px);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-areas: "record play" "meta export";
-  gap: 8px 10px;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto auto;
+  grid-template-areas: "record play meta export";
+  gap: 8px;
   align-items: center;
   margin: 0;
-  padding: 10px 12px;
+  padding: 8px 10px;
   border-color: rgba(41,47,39,.14);
-  background: rgba(255,255,255,.94);
+  background: rgba(255,255,255,.86);
   box-shadow: 0 8px 32px rgba(22,29,20,.18);
   backdrop-filter: blur(16px);
   transform: translateX(-50%);
@@ -674,12 +674,21 @@ body[data-theme="peach"] .calibration-button.is-measuring { background: #b9524e;
   left: 50%;
   bottom: 126px;
   width: min(calc(100vw - 32px), 536px);
-  max-height: min(34vh, 300px);
+  max-height: min(24vh, 220px);
   overflow-y: auto;
   margin: 0;
+  padding: 12px 14px;
   transform: translateX(-50%);
 }
 body { padding-bottom: 122px; }
+.stage-wrap[data-prompt-position="above"] > .prompt-window,
+.stage-wrap[data-prompt-position="below"] > .prompt-window { max-height: min(17vh, 145px); }
+.stage-wrap[data-prompt-position="above"] > .prompt-window > .prompt-scroll,
+.stage-wrap[data-prompt-position="below"] > .prompt-window > .prompt-scroll { max-height: min(17vh, 145px); }
+body #timelineCard .timeline-help,
+body #timelineCard .ghost-explainer,
+body #timelineCard .timeline-scale { display: none; }
+body #timelineCard .timeline-actions { margin-top: 8px; }
 body[data-theme="night"] .record-scroll-button { border-color: rgba(155,183,131,.22); color: #d5e2cc; background: #252e25; }
 body[data-theme="night"] .record-scroll-button.is-active { color: #172016; background: #91ad7b; }
 body[data-theme="night"] .ghost-opacity-row { color: #a7b0a4; }
@@ -702,9 +711,11 @@ body[data-theme="peach"] .ghost-opacity-row output { color: #a45b43; }
     right: auto;
     bottom: calc(8px + env(safe-area-inset-bottom));
     width: min(calc(100vw - 24px), 560px);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "record play" "meta export";
     padding: 9px 10px;
     border-color: rgba(41,47,39,.14);
-    background: rgba(255,255,255,.94);
+    background: rgba(255,255,255,.86);
     box-shadow: 0 8px 32px rgba(22,29,20,.18);
     backdrop-filter: blur(16px);
   }
