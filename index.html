@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f3f3ee">
   <meta name="description" content="Teleprompter quay video, căn lại tư thế và ghép các lượt quay ngay trên thiết bị.">
   <title>Khung nói — Teleprompter</title>
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body data-theme="sage">
   <div class="app-shell">
@@ -44,6 +44,7 @@
         </div>
         <div class="record-row">
           <button class="record-button" id="recordButton" type="button" disabled><span class="record-icon"><i></i></span><span id="recordText">Ghi hình</span></button>
+          <button id="scrollPlay" class="record-scroll-button" type="button" title="Chạy chữ" aria-label="Chạy chữ"><span class="scroll-play-icon" id="scrollPlayIcon" aria-hidden="true"><svg class="play-glyph" viewBox="0 0 24 24"><path d="M8 5.5c0-.7.8-1.1 1.4-.7l8 5.2c.5.3.5 1 0 1.4l-8 5.2c-.6.4-1.4 0-1.4-.7z"/></svg><svg class="pause-glyph" viewBox="0 0 24 24"><path d="M8 5.5v13M16 5.5v13"/></svg></span><span id="scrollPlayText">Chạy chữ</span></button>
           <div class="record-meta"><span class="record-clock" id="recordClock">00:00</span><span class="record-caption" id="recordCaption">Không tự chạy chữ</span></div>
           <button class="button button-export" id="exportButton" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4"/></svg><span>Lưu video</span></button>
         </div>
@@ -52,6 +53,8 @@
           <p class="timeline-help">Kéo để chọn vị trí muốn quay lại. Khung hình tại đó sẽ hiện mờ để bạn căn tư thế.</p>
           <input id="timelineSlider" type="range" min="0" max="0" value="0" step="0.05" aria-label="Chọn điểm nối trên video">
           <div class="timeline-scale"><span>Đầu video</span><span id="timelineEnd">00:00</span></div>
+          <div class="ghost-opacity-row"><label for="ghostOpacity">Độ mờ khung căn</label><output id="ghostOpacityOutput">42%</output></div>
+          <input id="ghostOpacity" class="ghost-opacity-slider" type="range" min="10" max="85" value="42" aria-label="Độ mờ khung hình căn tư thế">
           <div class="timeline-actions"><button id="goToEnd" class="text-button" type="button">Về cuối video</button><span class="ghost-explainer"><span></span> Khung mờ là hình mẫu căn lại</span></div>
         </section>
         <div class="small-note"><span class="note-symbol">✳</span><p><strong>Quay lại đoạn chưa ưng?</strong> Dừng video, chọn đúng thời điểm, chỉnh tư thế theo hình mờ rồi quay tiếp. Những giây phía sau điểm chọn sẽ được thay bằng lượt quay mới.</p></div>
@@ -69,7 +72,6 @@ Khi sẵn sàng, mình bắt đầu thôi!</textarea>
             <div class="script-meta"><span id="wordCount">0 từ</span><span class="cursor-position" id="cursorPosition">Vị trí: dòng 1</span></div>
             <div class="scroll-controls">
               <button id="scrollFromCursor" class="tiny-button text-start" type="button" title="Chạy từ vị trí con trỏ">Từ con trỏ</button>
-              <button id="scrollPlay" class="tiny-button text-play" type="button" title="Chạy chữ"><span id="scrollPlayIcon">▶</span><span id="scrollPlayText">Chạy chữ</span></button>
               <button id="scrollReset" class="tiny-button" type="button" title="Về đầu">↺</button>
             </div>
           </div>
@@ -111,6 +113,6 @@ Khi sẵn sàng, mình bắt đầu thôi!</textarea>
     <footer class="footer"><span>KHUNG NÓI <i>·</i> Teleprompter cá nhân</span><span>Video và lời thoại được xử lý ngay trên thiết bị</span></footer>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

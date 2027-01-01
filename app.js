@@ -16,9 +16,10 @@
     calibrationTimer: $("calibrationTimer"), calibrationStatus: $("calibrationStatus"),
     textColor: $("textColor"), textOpacity: $("textOpacity"), textOpacityOutput: $("textOpacityOutput"),
     cameraZoom: $("cameraZoom"), cameraZoomOutput: $("cameraZoomOutput"),
+    ghostOpacity: $("ghostOpacity"), ghostOpacityOutput: $("ghostOpacityOutput"),
     panelOpacity: $("panelOpacity"), panelOpacityControl: $("panelOpacityControl"),
     opacityOutput: $("opacityOutput"), themeSelect: $("themeSelect"),
-    scrollPlay: $("scrollPlay"), scrollPlayIcon: $("scrollPlayIcon"), scrollPlayText: $("scrollPlayText"),
+    scrollPlay: $("scrollPlay"), scrollPlayText: $("scrollPlayText"),
     scrollFromCursor: $("scrollFromCursor"), scrollReset: $("scrollReset"), flipCamera: $("flipCamera"),
     cursorPosition: $("cursorPosition"),
     recordButton: $("recordButton"), recordText: $("recordText"), recordClock: $("recordClock"),
@@ -182,7 +183,8 @@
   function resizeStage() {
     var ratio = RATIO[ui.format.value] || ratioParts(ui.format.value);
     var parentWidth = ui.viewfinder.parentElement.clientWidth || 400;
-    var maxHeight = Math.min(window.innerHeight * 0.72, 720);
+    var isPhoneLayout = window.matchMedia && window.matchMedia("(max-width: 760px)").matches;
+    var maxHeight = Math.min(window.innerHeight * (isPhoneLayout ? 0.5 : 0.72), isPhoneLayout ? 520 : 720);
     var maxWidth = Math.min(parentWidth, 460);
     var width = Math.min(maxWidth, maxHeight * ratio);
     ui.viewfinder.style.width = Math.floor(width) + "px";
@@ -200,6 +202,7 @@
     ui.promptWindow.style.width = ui.textWidth.value + "%";
     ui.promptLive.style.color = ui.textColor.value;
     ui.promptLive.style.opacity = String(Number(ui.textOpacity.value) / 100);
+    ui.ghostFrame.style.opacity = String(Number(ui.ghostOpacity.value) / 100);
     var zoomScale = 1 + Number(ui.cameraZoom.value) / 100;
     ui.camera.style.transform = (facingMode === "user" ? "scaleX(-1) " : "") + "scale(" + zoomScale + ")";
     ui.textOpacityOutput.textContent = ui.textOpacity.value + "%";
@@ -211,13 +214,14 @@
     ui.speedOutput.textContent = ui.speed.value + " px/giây";
     ui.textSizeOutput.textContent = ui.textSize.value + " px";
     ui.textWidthOutput.textContent = ui.textWidth.value + "%";
+    ui.ghostOpacityOutput.textContent = ui.ghostOpacity.value + "%";
     ui.opacityOutput.textContent = ui.panelOpacity.value + "%";
     try {
       window.localStorage.setItem("khungnoi-script", script);
       window.localStorage.setItem("khungnoi-prefs", JSON.stringify({
         speed: ui.speed.value, textSize: ui.textSize.value, textWidth: ui.textWidth.value,
         textColor: ui.textColor.value, textOpacity: ui.textOpacity.value,
-        cameraZoom: ui.cameraZoom.value, panelOpacity: ui.panelOpacity.value, format: ui.format.value,
+        cameraZoom: ui.cameraZoom.value, panelOpacity: ui.panelOpacity.value, ghostOpacity: ui.ghostOpacity.value, format: ui.format.value,
         theme: ui.themeSelect.value, promptPosition: ui.promptPosition.value,
         calibrationLanguage: ui.calibrationLanguage.value
       }));
@@ -501,7 +505,7 @@
     };
     thisRecorder.start(350);
     ui.recordButton.classList.add("is-recording");
-    ui.recordText.textContent = "Dừng & chọn điểm nối";
+    ui.recordText.textContent = "Dừng quay";
     ui.recordCaption.textContent = "Đang quay";
     ui.timelineCard.hidden = true;
     startTimer();
@@ -725,12 +729,29 @@
 
   function syncScrollButton() {
     ui.scrollPlay.classList.toggle("is-active", scrollRunning);
-    ui.scrollPlayIcon.textContent = scrollRunning ? "Ⅱ" : "▶";
     ui.scrollPlayText.textContent = scrollRunning ? "Tạm dừng" : "Chạy chữ";
     ui.scrollPlay.setAttribute("aria-label", scrollRunning ? "Tạm dừng chữ chạy" : "Chạy chữ");
   }
 
-  function toggleScroll() {
+  function toggleScroll(fromCursor) {
+    if (!scrollRunning) {
+      if (!ui.scriptInput.value.trim()) {
+        showToast("Thêm lời thoại trước khi chạy chữ.");
+        return;
+      }
+      var max = ui.promptScroll.scrollHeight - ui.promptScroll.clientHeight;
+      if (max <= 1) {
+        showToast("Đoạn này đang vừa khung. Thêm lời thoại hoặc tăng cỡ chữ để chạy chữ.");
+        return;
+      }
+      if (ui.promptScroll.scrollTop >= max - 1) {
+        if (fromCursor) {
+          showToast("Con trỏ đang ở cuối lời thoại. Hãy đặt con trỏ lên đoạn muốn đọc.");
+          return;
+        }
+        ui.promptScroll.scrollTop = 0;
+      }
+    }
     scrollRunning = !scrollRunning;
     syncScrollButton();
     if (scrollRunning) {
@@ -747,7 +768,7 @@
       return;
     }
     movePromptToCursor();
-    if (!scrollRunning) toggleScroll();
+    if (!scrollRunning) toggleScroll(true);
   }
 
   function stepScroll(now) {
@@ -755,6 +776,11 @@
     if (lastScrollTick) ui.promptScroll.scrollTop += (now - lastScrollTick) * (Number(ui.speed.value) / 1000);
     lastScrollTick = now;
     var max = ui.promptScroll.scrollHeight - ui.promptScroll.clientHeight;
+    if (max <= 1) {
+      scrollRunning = false;
+      syncScrollButton();
+      return;
+    }
     if (max > 0 && ui.promptScroll.scrollTop >= max) {
       scrollRunning = false;
       syncScrollButton();
@@ -779,6 +805,7 @@
         if (isFinite(savedZoom)) ui.cameraZoom.value = String(Math.max(0, Math.min(60, savedZoom)));
       }
       if (saved.panelOpacity) ui.panelOpacity.value = saved.panelOpacity;
+      if (saved.ghostOpacity !== undefined && saved.ghostOpacity !== null) ui.ghostOpacity.value = saved.ghostOpacity;
       if (saved.format && RATIO[saved.format]) ui.format.value = saved.format;
       if (["sage", "night", "peach"].indexOf(saved.theme) !== -1) ui.themeSelect.value = saved.theme;
       if (["above", "middle", "below"].indexOf(saved.promptPosition) !== -1) ui.promptPosition.value = saved.promptPosition;
@@ -808,7 +835,7 @@
     setPromptPosition(ui.promptPosition.value);
     renderPrompt();
   });
-  [ui.scriptInput, ui.speed, ui.textSize, ui.textWidth, ui.textColor, ui.textOpacity, ui.cameraZoom, ui.panelOpacity].forEach(function (input) {
+  [ui.scriptInput, ui.speed, ui.textSize, ui.textWidth, ui.textColor, ui.textOpacity, ui.cameraZoom, ui.panelOpacity, ui.ghostOpacity].forEach(function (input) {
     input.addEventListener("input", renderPrompt);
   });
   ui.scrollPlay.addEventListener("click", toggleScroll);
