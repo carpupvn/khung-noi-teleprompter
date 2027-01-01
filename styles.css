@@ -526,3 +526,19 @@ body[data-theme="peach"] .tiny-button.text-play { border-color: #a85f4b; backgro
 .stage-wrap[data-prompt-position="below"] > .prompt-window { margin-top: 10px; }
 .color-control.is-disabled { opacity: .48; }
 .color-control.is-disabled .opacity-picker { cursor: not-allowed; }
+
+/* Keep the camera preview at the screen center on desktop and phone. */
+@media (min-width: 761px) {
+  .layout {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 26px;
+  }
+  .studio { width: min(100%, 720px); }
+  .stage-wrap { width: 100%; }
+  .record-row,
+  .timeline-card,
+  .small-note { width: min(100%, 560px); margin-inline: auto; }
+  .control-panel { position: static; width: min(100%, 720px); margin: 0; }
+}
