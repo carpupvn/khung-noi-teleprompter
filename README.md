@@ -15,7 +15,9 @@ Có thể mở index.html trực tiếp để xem giao diện, nhưng trình duy
 ## Dùng để quay
 
 - Dán lời thoại, chọn khung dọc/ngang, chỉnh cỡ chữ, vùng chữ, tốc độ, màu, độ trong và độ mờ nền.
-- Dùng Thu phóng khung hình để thay đổi cách lấy khung. Nút camera ở góc trên đổi camera trước/sau.
+- Chọn vị trí lời thoại phía trên, giữa hoặc phía dưới video. Độ trong nền chữ dùng ở vị trí giữa; mặc định chữ nằm phía trên để không che mặt.
+- Mức phóng to 0% chỉ crop vừa tỉ lệ khung hình; tăng mức này để phóng to thêm. Nút camera ở góc trên đổi camera trước/sau.
+- Chọn theme Xanh dịu, Ban đêm hoặc Đào ấm. Giao diện và thiết lập được lưu trên thiết bị.
 - Đặt con trỏ trong lời thoại ở đoạn muốn đọc, rồi bấm Từ con trỏ. Tốc độ chỉ điều khiển chữ trôi.
 - Bấm Chạy chữ để thử đọc hoặc chạy chữ khi đang quay. Bấm Ghi hình để quay riêng; thao tác này không tự chạy chữ.
 - Kéo timeline đến vị trí muốn quay lại. Khung hình mờ hiện trên màn hình để căn tư thế.

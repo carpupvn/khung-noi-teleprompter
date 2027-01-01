@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f3f3ee">
   <meta name="description" content="Teleprompter quay video, căn lại tư thế và ghép các lượt quay ngay trên thiết bị.">
   <title>Khung nói — Teleprompter</title>
-  <link rel="stylesheet" href="styles.css?v=2">
+  <link rel="stylesheet" href="styles.css?v=3">
 </head>
 <body data-theme="sage">
   <div class="app-shell">
@@ -26,7 +26,8 @@
           <div><p class="eyebrow">PHÒNG QUAY CÁ NHÂN</p><h1>Nói tự nhiên.<br><em>Nhìn thẳng ống kính.</em></h1></div>
           <div class="format-control"><label for="format">Khung hình</label><select id="format" aria-label="Tỉ lệ khung hình"><option value="9:16">Dọc · 9:16</option><option value="4:5">Bài đăng · 4:5</option><option value="1:1">Vuông · 1:1</option><option value="16:9">Ngang · 16:9</option></select></div>
         </div>
-        <div class="stage-wrap">
+        <div class="stage-wrap" id="stageWrap">
+          <div class="prompt-window" id="promptWindow" aria-label="Chữ teleprompter"><div class="prompt-scroll" id="promptScroll"><p id="promptLive">Dán lời thoại vào khung bên dưới để bắt đầu.</p></div></div>
           <div class="viewfinder camera-off" id="viewfinder">
             <video id="camera" autoplay muted playsinline aria-label="Hình xem trước camera"></video>
             <div class="camera-placeholder" id="cameraPlaceholder">
@@ -37,7 +38,6 @@
             <img class="ghost-frame" id="ghostFrame" alt="Khung hình mờ để căn tư thế" hidden>
             <div class="stage-shade"></div>
             <div class="stage-topline"><span class="camera-status" id="cameraStatus"><i></i> CAMERA TẮT</span><span class="ratio-pill" id="ratioPill">9:16</span></div>
-            <div class="prompt-window" id="promptWindow" aria-label="Chữ teleprompter"><div class="prompt-scroll" id="promptScroll"><p id="promptLive">Dán lời thoại vào khung bên dưới để bắt đầu.</p></div></div>
             <div class="stage-bottomline"><span class="ghost-label" id="ghostLabel" hidden><i></i> KHUNG CĂN TƯ THẾ</span><span class="stage-hint" id="stageHint">Đặt điện thoại ngang tầm mắt</span></div>
           </div>
           <div class="stage-foot"><span class="foot-tip"><span class="tip-icon">↗</span> Giữ mắt gần ống kính để khung hình tự nhiên hơn</span><span class="clip-count" id="clipCount">Chưa có lượt quay</span></div>
@@ -78,17 +78,18 @@ Khi sẵn sàng, mình bắt đầu thôi!</textarea>
         <section class="tuning-section"><div class="tuning-row"><div class="tuning-copy"><label for="speed">Tốc độ trôi chữ</label><span>Chỉ ảnh hưởng lời thoại, độc lập với ghi hình</span></div><output id="speedOutput">38 px/giây</output></div><input id="speed" type="range" min="8" max="100" value="38"></section>
         <section class="tuning-section"><div class="tuning-row"><div class="tuning-copy"><label for="textSize">Cỡ chữ</label><span>Dễ đọc khi nhìn gần ống kính</span></div><output id="textSizeOutput">22 px</output></div><input id="textSize" type="range" min="16" max="42" value="22"></section>
         <section class="tuning-section"><div class="tuning-row"><div class="tuning-copy"><label for="textWidth">Độ rộng vùng chữ</label><span>Vùng hẹp giúp mắt ít đảo ngang</span></div><output id="textWidthOutput">68%</output></div><input id="textWidth" type="range" min="42" max="92" value="68"></section>
+        <label class="theme-control placement-control" for="promptPosition"><span>Vị trí lời thoại</span><select id="promptPosition" aria-label="Vị trí lời thoại"><option value="above">Phía trên video</option><option value="middle">Giữa video</option><option value="below">Phía dưới video</option></select></label>
         <section class="tuning-section">
           <div class="tuning-row"><div class="tuning-copy"><label for="textOpacity">Độ trong của chữ</label><span>Giảm độ đậm khi cần</span></div><output id="textOpacityOutput">100%</output></div>
           <input id="textOpacity" type="range" min="35" max="100" value="100">
         </section>
         <section class="tuning-section">
-          <div class="tuning-row"><div class="tuning-copy"><label for="cameraZoom">Thu phóng khung hình</label><span>Phóng to để chỉnh cách lấy khung</span></div><output id="cameraZoomOutput">100%</output></div>
-          <input id="cameraZoom" type="range" min="100" max="160" value="100">
+          <div class="tuning-row"><div class="tuning-copy"><label for="cameraZoom">Phóng to hình ảnh</label><span>0% chỉ crop vừa tỉ lệ khung hình</span></div><output id="cameraZoomOutput">0%</output></div>
+          <input id="cameraZoom" type="range" min="0" max="60" value="0">
         </section>
         <div class="tuning-grid">
           <label class="color-control" for="textColor"><span>Màu chữ</span><span class="color-picker"><input id="textColor" type="color" value="#fffaf0"><i></i></span></label>
-          <label class="color-control" for="panelOpacity"><span>Nền chữ</span><span class="color-picker opacity-picker"><input id="panelOpacity" type="range" min="0" max="90" value="48" aria-label="Độ mờ nền chữ"><output id="opacityOutput">48%</output></span></label>
+          <label class="color-control" id="panelOpacityControl" for="panelOpacity"><span>Nền chữ · giữa video</span><span class="color-picker opacity-picker"><input id="panelOpacity" type="range" min="0" max="90" value="48" aria-label="Độ mờ nền chữ"><output id="opacityOutput">48%</output></span></label>
         </div>
         <label class="theme-control" for="themeSelect"><span>Giao diện</span><select id="themeSelect" aria-label="Chọn giao diện"><option value="sage">Xanh dịu</option><option value="night">Ban đêm</option><option value="peach">Đào ấm</option></select></label>
         <div class="panel-divider"></div>
@@ -99,6 +100,6 @@ Khi sẵn sàng, mình bắt đầu thôi!</textarea>
     <footer class="footer"><span>KHUNG NÓI <i>·</i> Teleprompter cá nhân</span><span>Video và lời thoại được xử lý ngay trên thiết bị</span></footer>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=2"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

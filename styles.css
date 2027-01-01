@@ -381,11 +381,26 @@ button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-
 }
 .reading-hint { margin: 4px 0 0; color: #858d81; font-size: 9px; line-height: 1.45; }
 
-/* Keep the camera setup action clear while the prompt remains previewable. */
-.viewfinder.camera-off .prompt-window {
-  top: 10%;
-  max-height: 22%;
-  padding: 8px 10px;
+/* Keep the setup action readable above a middle-positioned prompt. */
+.viewfinder.camera-off .camera-placeholder { z-index: 4; background: transparent; }
+.viewfinder.camera-off .camera-placeholder > strong,
+.viewfinder.camera-off .camera-placeholder > span {
+  padding: 5px 8px;
+  border-radius: 7px;
+  color: #f3f4f6;
+  background: rgba(14,17,23,.82);
+}
+.viewfinder.camera-off.prompt-middle .camera-placeholder > .placeholder-art,
+.viewfinder.camera-off.prompt-middle .camera-placeholder > strong,
+.viewfinder.camera-off.prompt-middle .camera-placeholder > span { display: none; }
+.viewfinder.camera-off.prompt-middle .camera-placeholder > #enableCamera {
+  position: absolute;
+  top: auto;
+  left: 50%;
+  bottom: 14%;
+  z-index: 1;
+  margin: 0;
+  transform: translateX(-50%);
 }
 
 /* Interface theme selector */
@@ -494,3 +509,20 @@ body[data-theme="peach"] .theme-control { border-color: rgba(126,75,56,.12); col
 body[data-theme="peach"] .theme-control select { border-color: rgba(126,75,56,.15); color: #5e4037; background: #fffdfb; }
 body[data-theme="peach"] input[type="range"] { accent-color: #a77b65; }
 body[data-theme="peach"] .tiny-button.text-play { border-color: #a85f4b; background: #a85f4b; }
+
+/* Text can sit outside the camera frame so it never covers the speaker. */
+.stage-wrap[data-prompt-position="above"] > .prompt-window,
+.stage-wrap[data-prompt-position="below"] > .prompt-window {
+  position: relative;
+  top: auto;
+  left: auto;
+  transform: none;
+  max-height: min(28vh, 220px);
+  margin-inline: auto;
+  border-color: rgba(255,255,255,.15);
+  box-shadow: 0 5px 20px rgba(0,0,0,.1);
+}
+.stage-wrap[data-prompt-position="above"] > .prompt-window { margin-bottom: 10px; }
+.stage-wrap[data-prompt-position="below"] > .prompt-window { margin-top: 10px; }
+.color-control.is-disabled { opacity: .48; }
+.color-control.is-disabled .opacity-picker { cursor: not-allowed; }

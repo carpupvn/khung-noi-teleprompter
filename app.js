@@ -4,14 +4,17 @@
   var $ = function (id) { return document.getElementById(id); };
   var ui = {
     camera: $("camera"), placeholder: $("cameraPlaceholder"), enableCamera: $("enableCamera"),
-    cameraStatus: $("cameraStatus"), viewfinder: $("viewfinder"), format: $("format"),
+    cameraStatus: $("cameraStatus"), viewfinder: $("viewfinder"), stageWrap: $("stageWrap"),
+    stageFoot: document.querySelector(".stage-foot"), stageBottomline: document.querySelector(".stage-bottomline"),
+    format: $("format"), promptPosition: $("promptPosition"),
     ratioPill: $("ratioPill"), promptWindow: $("promptWindow"), promptScroll: $("promptScroll"),
     promptLive: $("promptLive"), scriptInput: $("scriptInput"), wordCount: $("wordCount"),
     speed: $("speed"), speedOutput: $("speedOutput"), textSize: $("textSize"),
     textSizeOutput: $("textSizeOutput"), textWidth: $("textWidth"), textWidthOutput: $("textWidthOutput"),
     textColor: $("textColor"), textOpacity: $("textOpacity"), textOpacityOutput: $("textOpacityOutput"),
     cameraZoom: $("cameraZoom"), cameraZoomOutput: $("cameraZoomOutput"),
-    panelOpacity: $("panelOpacity"), opacityOutput: $("opacityOutput"), themeSelect: $("themeSelect"),
+    panelOpacity: $("panelOpacity"), panelOpacityControl: $("panelOpacityControl"),
+    opacityOutput: $("opacityOutput"), themeSelect: $("themeSelect"),
     scrollPlay: $("scrollPlay"), scrollPlayIcon: $("scrollPlayIcon"), scrollPlayText: $("scrollPlayText"),
     scrollFromCursor: $("scrollFromCursor"), scrollReset: $("scrollReset"), flipCamera: $("flipCamera"),
     cursorPosition: $("cursorPosition"),
@@ -67,6 +70,23 @@
     return parts[0] / parts[1];
   }
 
+  function setPromptPosition(position) {
+    if (["above", "middle", "below"].indexOf(position) === -1) position = "above";
+    ui.promptPosition.value = position;
+    ui.stageWrap.dataset.promptPosition = position;
+    ui.viewfinder.classList.toggle("prompt-middle", position === "middle");
+    if (position === "middle") {
+      ui.viewfinder.insertBefore(ui.promptWindow, ui.stageBottomline);
+    } else if (position === "above") {
+      ui.stageWrap.insertBefore(ui.promptWindow, ui.viewfinder);
+    } else {
+      ui.stageWrap.insertBefore(ui.promptWindow, ui.stageFoot);
+    }
+    var useMiddleFrame = position === "middle";
+    ui.panelOpacity.disabled = !useMiddleFrame;
+    ui.panelOpacityControl.classList.toggle("is-disabled", !useMiddleFrame);
+  }
+
   function resizeStage() {
     var ratio = RATIO[ui.format.value] || ratioParts(ui.format.value);
     var parentWidth = ui.viewfinder.parentElement.clientWidth || 400;
@@ -88,11 +108,14 @@
     ui.promptWindow.style.width = ui.textWidth.value + "%";
     ui.promptLive.style.color = ui.textColor.value;
     ui.promptLive.style.opacity = String(Number(ui.textOpacity.value) / 100);
-    ui.camera.style.transform = (facingMode === "user" ? "scaleX(-1) " : "") + "scale(" + (Number(ui.cameraZoom.value) / 100) + ")";
+    var zoomScale = 1 + Number(ui.cameraZoom.value) / 100;
+    ui.camera.style.transform = (facingMode === "user" ? "scaleX(-1) " : "") + "scale(" + zoomScale + ")";
     ui.textOpacityOutput.textContent = ui.textOpacity.value + "%";
     ui.cameraZoomOutput.textContent = ui.cameraZoom.value + "%";
     var alpha = Math.min(0.9, Number(ui.panelOpacity.value) / 100);
-    ui.promptWindow.style.backgroundColor = "rgba(13, 16, 22, " + alpha + ")";
+    ui.promptWindow.style.backgroundColor = ui.promptPosition.value === "middle"
+      ? "rgba(13, 16, 22, " + alpha + ")"
+      : "rgba(13, 16, 22, .88)";
     ui.speedOutput.textContent = ui.speed.value + " px/giây";
     ui.textSizeOutput.textContent = ui.textSize.value + " px";
     ui.textWidthOutput.textContent = ui.textWidth.value + "%";
@@ -103,7 +126,7 @@
         speed: ui.speed.value, textSize: ui.textSize.value, textWidth: ui.textWidth.value,
         textColor: ui.textColor.value, textOpacity: ui.textOpacity.value,
         cameraZoom: ui.cameraZoom.value, panelOpacity: ui.panelOpacity.value, format: ui.format.value,
-        theme: ui.themeSelect.value
+        theme: ui.themeSelect.value, promptPosition: ui.promptPosition.value
       }));
     } catch (error) {}
   }
@@ -353,7 +376,7 @@
     }
     var thisRecorder = recorder;
     var recordingMirrored = facingMode === "user";
-    var recordingZoom = Number(ui.cameraZoom.value) / 100;
+    var recordingZoom = 1 + Number(ui.cameraZoom.value) / 100;
     thisRecorder.ondataavailable = function (event) {
       if (event.data && event.data.size > 0) recordingChunks.push(event.data);
     };
@@ -657,10 +680,15 @@
       if (saved.textWidth) ui.textWidth.value = saved.textWidth;
       if (saved.textColor) ui.textColor.value = saved.textColor;
       if (saved.textOpacity) ui.textOpacity.value = saved.textOpacity;
-      if (saved.cameraZoom) ui.cameraZoom.value = saved.cameraZoom;
+      if (saved.cameraZoom !== undefined && saved.cameraZoom !== null) {
+        var savedZoom = Number(saved.cameraZoom);
+        if (savedZoom >= 100) savedZoom -= 100;
+        if (isFinite(savedZoom)) ui.cameraZoom.value = String(Math.max(0, Math.min(60, savedZoom)));
+      }
       if (saved.panelOpacity) ui.panelOpacity.value = saved.panelOpacity;
       if (saved.format && RATIO[saved.format]) ui.format.value = saved.format;
       if (["sage", "night", "peach"].indexOf(saved.theme) !== -1) ui.themeSelect.value = saved.theme;
+      if (["above", "middle", "below"].indexOf(saved.promptPosition) !== -1) ui.promptPosition.value = saved.promptPosition;
     } catch (error) {
       ui.scriptInput.value = DEFAULT_TEXT;
     }
@@ -680,6 +708,10 @@
   });
   ui.themeSelect.addEventListener("change", function () {
     document.body.dataset.theme = ui.themeSelect.value;
+    renderPrompt();
+  });
+  ui.promptPosition.addEventListener("change", function () {
+    setPromptPosition(ui.promptPosition.value);
     renderPrompt();
   });
   [ui.scriptInput, ui.speed, ui.textSize, ui.textWidth, ui.textColor, ui.textOpacity, ui.cameraZoom, ui.panelOpacity].forEach(function (input) {
@@ -715,6 +747,7 @@
   });
 
   restorePreferences();
+  setPromptPosition(ui.promptPosition.value);
   document.body.dataset.theme = ui.themeSelect.value;
   renderPrompt();
   resizeStage();
