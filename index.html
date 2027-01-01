@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10131c">
+  <meta name="description" content="Teleprompter quay video, căn lại tư thế và ghép các lượt quay ngay trên thiết bị.">
+  <title>Khung nói — Teleprompter</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Khung nói, trang chủ">
+        <span class="brand-mark"><span></span><span></span><span></span></span>
+        <span class="brand-name">khung nói</span>
+      </a>
+      <div class="topbar-center"><span class="live-dot"></span><span>Góc quay của bạn</span></div>
+      <button class="icon-button flip-button" id="flipCamera" type="button" title="Đổi camera" aria-label="Đổi camera">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v10H4z"/><circle cx="12" cy="13" r="3.2"/><path d="M8 3 5 5.5 8 8M16 21l3-2.5L16 16"/></svg>
+      </button>
+    </header>
+    <main class="layout">
+      <section class="studio">
+        <div class="studio-heading">
+          <div><p class="eyebrow">PHÒNG QUAY CÁ NHÂN</p><h1>Nói tự nhiên.<br><em>Nhìn thẳng ống kính.</em></h1></div>
+          <div class="format-control"><label for="format">Khung hình</label><select id="format" aria-label="Tỉ lệ khung hình"><option value="9:16">Dọc · 9:16</option><option value="4:5">Bài đăng · 4:5</option><option value="1:1">Vuông · 1:1</option><option value="16:9">Ngang · 16:9</option></select></div>
+        </div>
+        <div class="stage-wrap">
+          <div class="viewfinder" id="viewfinder">
+            <video id="camera" autoplay muted playsinline aria-label="Hình xem trước camera"></video>
+            <div class="camera-placeholder" id="cameraPlaceholder">
+              <div class="placeholder-art"><div class="placeholder-ring"></div><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="12" width="27" height="24" rx="5"/><path d="m32 20 11-6v20l-11-6"/></svg></div>
+              <strong>Sẵn sàng cho khung hình đầu tiên?</strong><span>Bật camera để xem trước và bắt đầu quay.</span>
+              <button id="enableCamera" class="button button-light" type="button">Bật camera</button>
+            </div>
+            <img class="ghost-frame" id="ghostFrame" alt="Khung hình mờ để căn tư thế" hidden>
+            <div class="stage-shade"></div>
+            <div class="stage-topline"><span class="camera-status" id="cameraStatus"><i></i> CAMERA TẮT</span><span class="ratio-pill" id="ratioPill">9:16</span></div>
+            <div class="prompt-window" id="promptWindow" aria-label="Chữ teleprompter"><div class="prompt-scroll" id="promptScroll"><p id="promptLive">Dán lời thoại vào khung bên dưới để bắt đầu.</p></div></div>
+            <div class="stage-bottomline"><span class="ghost-label" id="ghostLabel" hidden><i></i> KHUNG CĂN TƯ THẾ</span><span class="stage-hint" id="stageHint">Đặt điện thoại ngang tầm mắt</span></div>
+          </div>
+          <div class="stage-foot"><span class="foot-tip"><span class="tip-icon">↗</span> Giữ mắt gần ống kính để khung hình tự nhiên hơn</span><span class="clip-count" id="clipCount">Chưa có lượt quay</span></div>
+        </div>
+        <div class="record-row">
+          <button class="record-button" id="recordButton" type="button" disabled><span class="record-icon"><i></i></span><span id="recordText">Bắt đầu quay</span></button>
+          <div class="record-meta"><span class="record-clock" id="recordClock">00:00</span><span class="record-caption" id="recordCaption">Thời lượng bản quay</span></div>
+          <button class="button button-export" id="exportButton" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4"/></svg><span>Lưu video</span></button>
+        </div>
+        <section class="timeline-card" id="timelineCard" hidden>
+          <div class="timeline-heading"><div><p class="eyebrow">NỐI LẠI LƯỢT QUAY</p><h2>Chọn điểm bắt đầu</h2></div><span class="timeline-time" id="timelineTime">00:00</span></div>
+          <p class="timeline-help">Kéo để chọn vị trí muốn quay lại. Khung hình tại đó sẽ hiện mờ để bạn căn tư thế.</p>
+          <input id="timelineSlider" type="range" min="0" max="0" value="0" step="0.05" aria-label="Chọn điểm nối trên video">
+          <div class="timeline-scale"><span>Đầu video</span><span id="timelineEnd">00:00</span></div>
+          <div class="timeline-actions"><button id="goToEnd" class="text-button" type="button">Về cuối video</button><span class="ghost-explainer"><span></span> Khung mờ là hình mẫu căn lại</span></div>
+        </section>
+        <div class="small-note"><span class="note-symbol">✳</span><p><strong>Quay lại đoạn chưa ưng?</strong> Dừng video, chọn đúng thời điểm, chỉnh tư thế theo hình mờ rồi quay tiếp. Những giây phía sau điểm chọn sẽ được thay bằng lượt quay mới.</p></div>
+      </section>
+      <aside class="control-panel">
+        <div class="panel-heading"><div><p class="eyebrow">BẢNG ĐIỀU KHIỂN</p><h2>Lời thoại & hiển thị</h2></div><span class="panel-spark">✳</span></div>
+        <section class="script-section">
+          <div class="section-label-row"><label class="section-label" for="scriptInput">Lời thoại</label><span class="autosave"><i></i> Tự lưu trên máy</span></div>
+          <textarea id="scriptInput" spellcheck="false" placeholder="Dán hoặc viết lời thoại tại đây…">Chào bạn, cảm ơn bạn đã dành thời gian xem video này.
+
+Hôm nay mình muốn chia sẻ một điều nhỏ nhưng rất hữu ích. Hãy nói chậm rãi, tự nhiên và nhìn gần vào ống kính nhé.
+
+Khi sẵn sàng, mình bắt đầu thôi!</textarea>
+          <div class="script-footer"><span id="wordCount">0 từ</span><div class="scroll-controls"><button id="scrollPlay" class="tiny-button" type="button" title="Chạy chữ">▶</button><button id="scrollReset" class="tiny-button" type="button" title="Về đầu">↺</button></div></div>
+        </section>
+        <section class="tuning-section"><div class="tuning-row"><div class="tuning-copy"><label for="speed">Tốc độ chạy chữ</label><span>Chỉnh theo nhịp nói của bạn</span></div><output id="speedOutput">38 px/giây</output></div><input id="speed" type="range" min="8" max="100" value="38"></section>
+        <section class="tuning-section"><div class="tuning-row"><div class="tuning-copy"><label for="textSize">Cỡ chữ</label><span>Dễ đọc khi nhìn gần ống kính</span></div><output id="textSizeOutput">22 px</output></div><input id="textSize" type="range" min="16" max="42" value="22"></section>
+        <section class="tuning-section"><div class="tuning-row"><div class="tuning-copy"><label for="textWidth">Độ rộng vùng chữ</label><span>Vùng hẹp giúp mắt ít đảo ngang</span></div><output id="textWidthOutput">68%</output></div><input id="textWidth" type="range" min="42" max="92" value="68"></section>
+        <section class="tuning-section">
+          <div class="tuning-row"><div class="tuning-copy"><label for="textOpacity">Độ trong của chữ</label><span>Giảm độ đậm khi cần</span></div><output id="textOpacityOutput">100%</output></div>
+          <input id="textOpacity" type="range" min="35" max="100" value="100">
+        </section>
+        <section class="tuning-section">
+          <div class="tuning-row"><div class="tuning-copy"><label for="cameraZoom">Thu phóng khung hình</label><span>Phóng to để chỉnh cách lấy khung</span></div><output id="cameraZoomOutput">100%</output></div>
+          <input id="cameraZoom" type="range" min="100" max="160" value="100">
+        </section>
+        <div class="tuning-grid">
+          <label class="color-control" for="textColor"><span>Màu chữ</span><span class="color-picker"><input id="textColor" type="color" value="#fffaf0"><i></i></span></label>
+          <label class="color-control" for="panelOpacity"><span>Nền chữ</span><span class="color-picker opacity-picker"><input id="panelOpacity" type="range" min="0" max="90" value="48" aria-label="Độ mờ nền chữ"><output id="opacityOutput">48%</output></span></label>
+        </div>
+        <div class="panel-divider"></div>
+        <section class="howto"><div class="howto-icon">⌕</div><div><strong>Mẹo đọc tự nhiên</strong><p>Đặt khung chữ gần camera, để tốc độ vừa nhịp và đọc thành tiếng như đang trò chuyện.</p></div></section>
+        <div class="format-note"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg><p>Video xuất MP4 hoặc WebM tùy trình duyệt. HEIC là ảnh tĩnh, không phải định dạng video.</p></div>
+      </aside>
+    </main>
+    <footer class="footer"><span>KHUNG NÓI <i>·</i> Teleprompter cá nhân</span><span>Video và lời thoại được xử lý ngay trên thiết bị</span></footer>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>
