@@ -8,8 +8,9 @@
     stageFoot: document.querySelector(".stage-foot"), stageBottomline: document.querySelector(".stage-bottomline"),
     format: $("format"), promptPosition: $("promptPosition"),
     ratioPill: $("ratioPill"), promptWindow: $("promptWindow"), promptScroll: $("promptScroll"),
-    promptLive: $("promptLive"), scriptInput: $("scriptInput"), wordCount: $("wordCount"),
-    speed: $("speed"), speedOutput: $("speedOutput"), textSize: $("textSize"),
+    promptLive: $("promptLive"), scriptInput: $("scriptInput"), wordCount: $("wordCount"), readEstimate: $("readEstimate"),
+    speed: $("speed"), speedOutput: $("speedOutput"), leadSpace: $("leadSpace"), leadSpaceOutput: $("leadSpaceOutput"),
+    textSize: $("textSize"),
     textSizeOutput: $("textSizeOutput"), textWidth: $("textWidth"), textWidthOutput: $("textWidthOutput"),
     calibrationSample: $("calibrationSample"), calibrationLanguage: $("calibrationLanguage"),
     calibrationButton: $("calibrationButton"),
@@ -46,6 +47,8 @@
   var scrollFrame = null;
   var lastScrollTick = 0;
   var scrollPosition = 0;
+  var lastAppliedScrollTop = 0;
+  var CALIBRATION_PACE_FACTOR = 0.72;
   var toastTimer = null;
   var exportRunning = false;
   var exportFrame = null;
@@ -129,13 +132,16 @@
       return;
     }
     var rawSpeed = sampleHeight / (elapsed / 1000);
-    var minimum = Number(ui.speed.min) || 8;
+    var relaxedSpeed = rawSpeed * CALIBRATION_PACE_FACTOR;
+    var minimum = Number(ui.speed.min) || 4;
     var maximum = Number(ui.speed.max) || 100;
-    var appliedSpeed = Math.max(minimum, Math.min(maximum, Math.round(rawSpeed)));
+    var appliedSpeed = Math.max(minimum, Math.min(maximum, Math.round(relaxedSpeed)));
+    var rawRounded = Math.round(rawSpeed);
+    var reductionPercent = Math.round((1 - CALIBRATION_PACE_FACTOR) * 100);
     ui.speed.value = String(appliedSpeed);
     renderPrompt();
-    var limited = rawSpeed < minimum || rawSpeed > maximum;
-    ui.calibrationStatus.textContent = "Đã căn " + appliedSpeed + " px/giây theo nhịp đọc, cỡ chữ " + ui.textSize.value + " px và khung " + ui.textWidth.value + "%" + (limited ? " (đã giới hạn trong khoảng điều chỉnh)." : ".");
+    var limited = relaxedSpeed < minimum || relaxedSpeed > maximum;
+    ui.calibrationStatus.textContent = "Đã căn " + appliedSpeed + " px/giây (giảm " + reductionPercent + "% từ " + rawRounded + " px/giây đo được để đọc thong thả hơn) · cỡ chữ " + ui.textSize.value + " px, khung " + ui.textWidth.value + "%" + (limited ? " (đã giới hạn trong khoảng điều chỉnh)." : ".");
     showToast("Đã đo và áp dụng " + appliedSpeed + " px/giây.");
   }
 
@@ -180,6 +186,41 @@
     var useMiddleFrame = position === "middle";
     ui.panelOpacity.disabled = !useMiddleFrame;
     ui.panelOpacityControl.classList.toggle("is-disabled", !useMiddleFrame);
+    updatePromptSpacing();
+  }
+
+  function updatePromptSpacing() {
+    var baseHeight = 0;
+    if (ui.promptPosition.value === "middle") {
+      var stageHeight = ui.viewfinder.clientHeight || 360;
+      baseHeight = Math.max(88, Math.min(Math.round(stageHeight * 0.44), 220));
+    } else {
+      baseHeight = ui.promptWindow.clientHeight || 160;
+    }
+    var leadRatio = Math.max(0.2, Math.min(0.9, (Number(ui.leadSpace.value) || 60) / 100));
+    var leadPx = Math.round(baseHeight * leadRatio);
+    var tailPx = Math.round(baseHeight * 0.68);
+    ui.promptScroll.style.paddingTop = leadPx + "px";
+    ui.promptScroll.style.paddingBottom = tailPx + "px";
+  }
+
+  function updateReadEstimate() {
+    if (!ui.readEstimate) return;
+    var hasText = !!ui.scriptInput.value.trim();
+    if (!hasText) {
+      ui.readEstimate.textContent = "";
+      return;
+    }
+    var textHeight = ui.promptLive.getBoundingClientRect().height;
+    var speed = Math.max(1, Number(ui.speed.value) || 20);
+    var seconds = Math.max(1, Math.round(textHeight / speed));
+    if (seconds < 60) {
+      ui.readEstimate.textContent = "~" + seconds + " giây";
+    } else {
+      var mins = Math.floor(seconds / 60);
+      var secs = seconds % 60;
+      ui.readEstimate.textContent = "~" + mins + "p" + String(secs).padStart(2, "0") + "s";
+    }
   }
 
   function resizeStage() {
@@ -192,6 +233,8 @@
     ui.viewfinder.style.width = Math.floor(width) + "px";
     ui.viewfinder.style.setProperty("--stage-ratio", ratio);
     ui.ratioPill.textContent = ui.format.value;
+    updatePromptSpacing();
+    updateReadEstimate();
   }
 
   function renderPrompt() {
@@ -214,14 +257,17 @@
       ? "rgba(13, 16, 22, " + alpha + ")"
       : "rgba(13, 16, 22, .88)";
     ui.speedOutput.textContent = ui.speed.value + " px/giây";
+    ui.leadSpaceOutput.textContent = ui.leadSpace.value + "%";
     ui.textSizeOutput.textContent = ui.textSize.value + " px";
     ui.textWidthOutput.textContent = ui.textWidth.value + "%";
     ui.ghostOpacityOutput.textContent = ui.ghostOpacity.value + "%";
     ui.opacityOutput.textContent = ui.panelOpacity.value + "%";
+    updatePromptSpacing();
+    updateReadEstimate();
     try {
       window.localStorage.setItem("khungnoi-script", script);
       window.localStorage.setItem("khungnoi-prefs", JSON.stringify({
-        speed: ui.speed.value, textSize: ui.textSize.value, textWidth: ui.textWidth.value,
+        speed: ui.speed.value, leadSpace: ui.leadSpace.value, textSize: ui.textSize.value, textWidth: ui.textWidth.value,
         textColor: ui.textColor.value, textOpacity: ui.textOpacity.value,
         cameraZoom: ui.cameraZoom.value, panelOpacity: ui.panelOpacity.value, ghostOpacity: ui.ghostOpacity.value, format: ui.format.value,
         theme: ui.themeSelect.value, promptPosition: ui.promptPosition.value,
@@ -731,13 +777,15 @@
     var viewport = ui.promptScroll.getBoundingClientRect();
     var max = Math.max(0, ui.promptScroll.scrollHeight - ui.promptScroll.clientHeight);
     var destination;
+    var readingOffset = Math.round(viewport.height * 0.34);
     if (rect.height > 0) {
-      destination = ui.promptScroll.scrollTop + rect.top - viewport.top - 9;
+      destination = ui.promptScroll.scrollTop + rect.top - viewport.top - readingOffset;
     } else {
       destination = max * position / Math.max(1, text.length);
     }
     ui.promptScroll.scrollTop = Math.max(0, Math.min(max, destination));
     scrollPosition = ui.promptScroll.scrollTop;
+    lastAppliedScrollTop = scrollPosition;
   }
 
   function syncScrollButton() {
@@ -766,6 +814,7 @@
       ui.promptScroll.scrollTop = 0;
     }
     scrollPosition = ui.promptScroll.scrollTop;
+    lastAppliedScrollTop = scrollPosition;
     scrollRunning = true;
     syncScrollButton();
     lastScrollTick = 0;
@@ -843,11 +892,13 @@
     if (max > 0 && scrollPosition >= max) {
       scrollPosition = max;
       ui.promptScroll.scrollTop = max;
+      lastAppliedScrollTop = ui.promptScroll.scrollTop;
       scrollRunning = false;
       syncScrollButton();
       return;
     }
     ui.promptScroll.scrollTop = scrollPosition;
+    lastAppliedScrollTop = ui.promptScroll.scrollTop;
     scrollFrame = requestAnimationFrame(stepScroll);
   }
 
@@ -856,7 +907,18 @@
       var savedScript = window.localStorage.getItem("khungnoi-script");
       if (savedScript !== null) ui.scriptInput.value = savedScript;
       var saved = JSON.parse(window.localStorage.getItem("khungnoi-prefs") || "{}");
-      if (saved.speed) ui.speed.value = saved.speed;
+      if (saved.speed !== undefined && saved.speed !== null) {
+        var savedSpeed = Number(saved.speed);
+        if (isFinite(savedSpeed)) {
+          ui.speed.value = String(Math.max(Number(ui.speed.min) || 4, Math.min(Number(ui.speed.max) || 100, Math.round(savedSpeed))));
+        }
+      }
+      if (saved.leadSpace !== undefined && saved.leadSpace !== null) {
+        var savedLead = Number(saved.leadSpace);
+        if (isFinite(savedLead)) {
+          ui.leadSpace.value = String(Math.max(20, Math.min(90, savedLead)));
+        }
+      }
       if (saved.textSize) ui.textSize.value = saved.textSize;
       if (saved.textWidth) ui.textWidth.value = saved.textWidth;
       if (saved.textColor) ui.textColor.value = saved.textColor;
@@ -886,6 +948,7 @@
   });
   ui.format.addEventListener("change", function () {
     resizeStage();
+    renderPrompt();
     if (ui.ghostFrame.hidden) return;
     if (selectedTime !== null) updateGhost(Math.max(0, selectedTime - 0.06));
   });
@@ -897,7 +960,7 @@
     setPromptPosition(ui.promptPosition.value);
     renderPrompt();
   });
-  [ui.scriptInput, ui.speed, ui.textSize, ui.textWidth, ui.textColor, ui.textOpacity, ui.cameraZoom, ui.panelOpacity, ui.ghostOpacity].forEach(function (input) {
+  [ui.scriptInput, ui.speed, ui.leadSpace, ui.textSize, ui.textWidth, ui.textColor, ui.textOpacity, ui.cameraZoom, ui.panelOpacity, ui.ghostOpacity].forEach(function (input) {
     input.addEventListener("input", renderPrompt);
   });
   ui.scrollPlay.addEventListener("click", toggleScroll);
@@ -916,9 +979,43 @@
     if (scrollFrame) cancelAnimationFrame(scrollFrame);
     ui.promptScroll.scrollTop = 0;
     scrollPosition = 0;
+    lastAppliedScrollTop = 0;
     syncScrollButton();
   });
-  ui.promptScroll.addEventListener("scroll", function () { scrollPosition = ui.promptScroll.scrollTop; });
+  ui.promptScroll.addEventListener("scroll", function () {
+    if (!scrollRunning || Math.abs(ui.promptScroll.scrollTop - lastAppliedScrollTop) > 2) {
+      scrollPosition = ui.promptScroll.scrollTop;
+      lastAppliedScrollTop = scrollPosition;
+    }
+  });
+  window.addEventListener("keydown", function (event) {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    var target = event.target;
+    if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.tagName === "BUTTON" || target.isContentEditable)) return;
+    if (event.code === "Space") {
+      event.preventDefault();
+      if (calibrationStartedAt !== null) return;
+      toggleScroll();
+    } else if (event.key === "r" || event.key === "R") {
+      scrollRunning = false;
+      if (scrollFrame) cancelAnimationFrame(scrollFrame);
+      ui.promptScroll.scrollTop = 0;
+      scrollPosition = 0;
+      lastAppliedScrollTop = 0;
+      syncScrollButton();
+      showToast("Đã đưa chữ về đầu đoạn.", 1400);
+    } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      event.preventDefault();
+      var delta = event.key === "ArrowUp" ? 2 : -2;
+      var minSpeed = Number(ui.speed.min) || 4;
+      var maxSpeed = Number(ui.speed.max) || 100;
+      var nextSpeed = Math.max(minSpeed, Math.min(maxSpeed, Number(ui.speed.value) + delta));
+      if (nextSpeed !== Number(ui.speed.value)) {
+        ui.speed.value = String(nextSpeed);
+        renderPrompt();
+      }
+    }
+  });
   ui.recordButton.addEventListener("click", toggleRecording);
   ui.combinedButton.addEventListener("click", toggleCombined);
   ui.exportButton.addEventListener("click", exportTimeline);

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f3f3ee">
   <meta name="description" content="Teleprompter quay video, căn lại tư thế và ghép các lượt quay ngay trên thiết bị.">
   <title>Khung nói — Teleprompter</title>
-  <link rel="stylesheet" href="styles.css?v=11">
+  <link rel="stylesheet" href="styles.css?v=12">
 </head>
 <body data-theme="sage">
   <div class="app-shell">
@@ -34,7 +34,7 @@
           <button class="button button-export" id="exportButton" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4"/></svg><span>Lưu video</span></button>
         </div>
         <div class="stage-wrap" id="stageWrap">
-          <div class="prompt-window" id="promptWindow" aria-label="Chữ teleprompter"><div class="prompt-scroll" id="promptScroll"><p id="promptLive">Dán lời thoại vào khung bên dưới để bắt đầu.</p></div></div>
+          <div class="prompt-window" id="promptWindow" aria-label="Chữ teleprompter"><div class="prompt-guide" aria-hidden="true"></div><div class="prompt-scroll" id="promptScroll"><p id="promptLive">Dán lời thoại vào khung bên dưới để bắt đầu.</p></div></div>
           <div class="viewfinder camera-off" id="viewfinder">
             <video id="camera" autoplay muted playsinline aria-label="Hình xem trước camera"></video>
             <div class="camera-placeholder" id="cameraPlaceholder">
@@ -70,15 +70,16 @@ Hôm nay mình muốn chia sẻ một điều nhỏ nhưng rất hữu ích. Hã
 
 Khi sẵn sàng, mình bắt đầu thôi!</textarea>
           <div class="script-footer">
-            <div class="script-meta"><span id="wordCount">0 từ</span><span class="cursor-position" id="cursorPosition">Vị trí: dòng 1</span></div>
+            <div class="script-meta"><span id="wordCount">0 từ</span><span class="read-estimate" id="readEstimate" title="Thời gian đọc ước tính theo tốc độ hiện tại"></span><span class="cursor-position" id="cursorPosition">Vị trí: dòng 1</span></div>
             <div class="scroll-controls">
               <button id="scrollFromCursor" class="tiny-button text-start" type="button" title="Chạy từ vị trí con trỏ">Từ con trỏ</button>
               <button id="scrollReset" class="tiny-button" type="button" title="Về đầu">↺</button>
             </div>
           </div>
-          <p class="reading-hint">Đặt con trỏ ở đoạn muốn đọc, rồi chọn “Từ con trỏ”.</p>
+          <p class="reading-hint">Đặt con trỏ ở đoạn muốn đọc, rồi chọn “Từ con trỏ”. Phím tắt: <strong>Space</strong> chạy/tạm dừng, <strong>R</strong> về đầu, <strong>↑/↓</strong> chỉnh tốc độ.</p>
         </section>
-        <section class="tuning-section"><div class="tuning-row"><div class="tuning-copy"><label for="speed">Tốc độ trôi chữ</label><span>Chỉ ảnh hưởng lời thoại, độc lập với ghi hình</span></div><output id="speedOutput">38 px/giây</output></div><input id="speed" type="range" min="8" max="100" value="38"></section>
+        <section class="tuning-section"><div class="tuning-row"><div class="tuning-copy"><label for="speed">Tốc độ trôi chữ</label><span>Chỉ ảnh hưởng lời thoại, độc lập với ghi hình</span></div><output id="speedOutput">20 px/giây</output></div><input id="speed" type="range" min="4" max="100" step="1" value="20"></section>
+        <section class="tuning-section"><div class="tuning-row"><div class="tuning-copy"><label for="leadSpace">Khoảng trống đầu chữ</label><span>Chừa khoảng trắng phía trên để không bị vội khi bấm chạy</span></div><output id="leadSpaceOutput">60%</output></div><input id="leadSpace" type="range" min="20" max="90" step="5" value="60"></section>
         <section class="tuning-section"><div class="tuning-row"><div class="tuning-copy"><label for="textSize">Cỡ chữ</label><span>Dễ đọc khi nhìn gần ống kính</span></div><output id="textSizeOutput">22 px</output></div><input id="textSize" type="range" min="16" max="42" value="22"></section>
         <section class="tuning-section"><div class="tuning-row"><div class="tuning-copy"><label for="textWidth">Độ rộng vùng chữ</label><span>Vùng hẹp giúp mắt ít đảo ngang</span></div><output id="textWidthOutput">68%</output></div><input id="textWidth" type="range" min="42" max="92" value="68"></section>
         <section class="calibration-card" aria-labelledby="calibrationHeading">
@@ -114,6 +115,6 @@ Khi sẵn sàng, mình bắt đầu thôi!</textarea>
     <footer class="footer"><span>KHUNG NÓI <i>·</i> Teleprompter cá nhân</span><span>Video và lời thoại được xử lý ngay trên thiết bị</span></footer>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>
