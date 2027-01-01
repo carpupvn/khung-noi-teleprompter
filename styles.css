@@ -574,6 +574,8 @@ body[data-theme="peach"] .tiny-button.text-play { border-color: #a85f4b; backgro
 .calibration-heading h3 { margin: 0; color: #2c372c; font: 700 15px/1.25 "Manrope",sans-serif; letter-spacing: -.25px; }
 .calibration-mark { display: grid; place-items: center; width: 25px; height: 25px; flex: none; border: 1px solid rgba(119,150,102,.22); border-radius: 8px; color: #638052; background: rgba(119,150,102,.1); font: 700 9px/1 "Manrope",sans-serif; }
 .calibration-help { margin: 9px 0; color: #697467; font-size: 10px; line-height: 1.5; }
+.calibration-language { min-height: 37px; margin: 0 0 9px; padding: 0 9px; display: flex; align-items: center; justify-content: space-between; gap: 8px; border: 1px solid rgba(119,150,102,.16); border-radius: 8px; color: #566451; background: rgba(255,255,255,.42); font-size: 9px; }
+.calibration-language select { width: 112px; max-width: 58%; height: 28px; padding: 0 7px; border: 1px solid rgba(119,150,102,.18); border-radius: 6px; color: #3e4c39; background: #fff; font-size: 10px; }
 .calibration-sample { margin: 0; padding: 10px 11px; border-left: 2px solid #8aa47a; border-radius: 0 7px 7px 0; color: #465146; background: rgba(255,255,255,.52); font-size: 10px; line-height: 1.6; }
 .calibration-controls { display: flex; align-items: center; gap: 10px; margin-top: 11px; }
 .calibration-timer { min-width: 63px; color: #43513f; font: 700 14px/1 "Manrope",sans-serif; font-variant-numeric: tabular-nums; }
@@ -588,6 +590,8 @@ body[data-theme="night"] .calibration-timer { color: #e3e9df; }
 body[data-theme="night"] .calibration-heading .eyebrow,
 body[data-theme="night"] .calibration-help,
 body[data-theme="night"] .calibration-status { color: #a7b2a1; }
+body[data-theme="night"] .calibration-language { border-color: rgba(155,183,131,.17); color: #c6d1bf; background: rgba(255,255,255,.025); }
+body[data-theme="night"] .calibration-language select { border-color: rgba(230,238,226,.12); color: #e0e8da; background: #171d22; }
 body[data-theme="night"] .calibration-mark { border-color: rgba(155,183,131,.2); color: #bad0aa; background: rgba(155,183,131,.1); }
 body[data-theme="night"] .calibration-sample { border-color: #91ad7b; color: #d0d9cb; background: #171d22; }
 body[data-theme="night"] .calibration-button { color: #1d241d; background: #91ad7b; }
@@ -598,6 +602,8 @@ body[data-theme="peach"] .calibration-timer { color: #43352f; }
 body[data-theme="peach"] .calibration-heading .eyebrow { color: #9b6b54; }
 body[data-theme="peach"] .calibration-help,
 body[data-theme="peach"] .calibration-status { color: #786a61; }
+body[data-theme="peach"] .calibration-language { border-color: rgba(126,75,56,.12); color: #76594d; background: rgba(255,253,250,.65); }
+body[data-theme="peach"] .calibration-language select { border-color: rgba(126,75,56,.14); color: #5e4037; background: #fffdfb; }
 body[data-theme="peach"] .calibration-mark { border-color: rgba(126,75,56,.15); color: #9a6049; background: rgba(223,117,79,.08); }
 body[data-theme="peach"] .calibration-sample { border-color: #bd7858; color: #58463e; background: rgba(255,253,250,.76); }
 body[data-theme="peach"] .calibration-button { background: #a45b43; }

@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f3f3ee">
   <meta name="description" content="Teleprompter quay video, căn lại tư thế và ghép các lượt quay ngay trên thiết bị.">
   <title>Khung nói — Teleprompter</title>
-  <link rel="stylesheet" href="styles.css?v=6">
+  <link rel="stylesheet" href="styles.css?v=7">
 </head>
 <body data-theme="sage">
   <div class="app-shell">
@@ -81,6 +81,7 @@ Khi sẵn sàng, mình bắt đầu thôi!</textarea>
         <section class="calibration-card" aria-labelledby="calibrationHeading">
           <div class="calibration-heading"><div><p class="eyebrow">TỰ ĐỘNG CĂN TỐC ĐỘ</p><h3 id="calibrationHeading">Đo nhịp đọc</h3></div><span class="calibration-mark" aria-hidden="true">01</span></div>
           <p class="calibration-help">Bấm bắt đầu, đọc đoạn mẫu thành tiếng, rồi bấm dừng để áp dụng.</p>
+          <label class="calibration-language" for="calibrationLanguage"><span>Ngôn ngữ đọc</span><select id="calibrationLanguage" aria-label="Ngôn ngữ đoạn hiệu chuẩn"><option value="vi">Tiếng Việt</option><option value="en">English</option></select></label>
           <blockquote class="calibration-sample" id="calibrationSample">Trước khi bắt đầu một video, mình dành một nhịp để hít thở và thả lỏng vai. Sau đó, mình nhìn gần vào ống kính, nói từng ý rõ ràng và nghỉ ngắn giữa các câu. Nếu lỡ vấp, mình có thể dừng lại, giữ nguyên tư thế rồi bắt đầu lại từ ý vừa nói. Người xem sẽ dễ theo dõi hơn khi lời nói có nhịp điệu tự nhiên. Mình không cần đọc thật nhanh hay cố nhớ từng chữ; chỉ cần truyền đạt trọn vẹn điều mình muốn chia sẻ. Khi cảm thấy thoải mái, mình tiếp tục nói đến hết đoạn với tốc độ ổn định.</blockquote>
           <div class="calibration-controls"><output class="calibration-timer" id="calibrationTimer" aria-label="Thời gian đo">00:00.0</output><button class="calibration-button" id="calibrationButton" type="button" aria-pressed="false">Bắt đầu đo</button></div>
           <p class="calibration-status" id="calibrationStatus" aria-live="polite">Tốc độ sẽ được tính theo cỡ chữ và độ rộng khung hiện tại.</p>
@@ -110,6 +111,6 @@ Khi sẵn sàng, mình bắt đầu thôi!</textarea>
     <footer class="footer"><span>KHUNG NÓI <i>·</i> Teleprompter cá nhân</span><span>Video và lời thoại được xử lý ngay trên thiết bị</span></footer>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>

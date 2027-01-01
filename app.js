@@ -11,7 +11,8 @@
     promptLive: $("promptLive"), scriptInput: $("scriptInput"), wordCount: $("wordCount"),
     speed: $("speed"), speedOutput: $("speedOutput"), textSize: $("textSize"),
     textSizeOutput: $("textSizeOutput"), textWidth: $("textWidth"), textWidthOutput: $("textWidthOutput"),
-    calibrationSample: $("calibrationSample"), calibrationButton: $("calibrationButton"),
+    calibrationSample: $("calibrationSample"), calibrationLanguage: $("calibrationLanguage"),
+    calibrationButton: $("calibrationButton"),
     calibrationTimer: $("calibrationTimer"), calibrationStatus: $("calibrationStatus"),
     textColor: $("textColor"), textOpacity: $("textOpacity"), textOpacityOutput: $("textOpacityOutput"),
     cameraZoom: $("cameraZoom"), cameraZoomOutput: $("cameraZoomOutput"),
@@ -49,7 +50,16 @@
   var currentExportMirrored = false;
   var currentExportZoom = 1;
   var DEFAULT_TEXT = ui.scriptInput.value;
+  var CALIBRATION_SAMPLES = {
+    vi: ui.calibrationSample.textContent.trim(),
+    en: "Before recording a video, I take a moment to breathe and relax my shoulders. Then I look close to the camera lens, speak one idea at a time, and pause briefly between sentences. If I stumble, I can stop, keep my posture, and restart from the point I just finished. Viewers can follow more easily when the words have a natural rhythm. I do not need to rush or memorize every line; I only need to share the idea clearly. When I feel comfortable, I continue at a steady pace until the passage is complete."
+  };
   var RATIO = { "9:16": 9 / 16, "4:5": 4 / 5, "1:1": 1, "16:9": 16 / 9 };
+
+  function renderCalibrationSample() {
+    var language = ui.calibrationLanguage.value;
+    ui.calibrationSample.textContent = CALIBRATION_SAMPLES[language] || CALIBRATION_SAMPLES.vi;
+  }
 
   function showToast(message, duration) {
     ui.toast.textContent = message;
@@ -85,6 +95,7 @@
     ui.calibrationButton.textContent = "Bắt đầu đo";
     ui.calibrationButton.classList.remove("is-measuring");
     ui.calibrationButton.setAttribute("aria-pressed", "false");
+    ui.calibrationLanguage.disabled = false;
   }
 
   function measureSampleHeight() {
@@ -136,6 +147,7 @@
     ui.calibrationButton.textContent = "Dừng & áp dụng";
     ui.calibrationButton.classList.add("is-measuring");
     ui.calibrationButton.setAttribute("aria-pressed", "true");
+    ui.calibrationLanguage.disabled = true;
     ui.calibrationStatus.textContent = "Đang đo · đọc đoạn mẫu thành tiếng với nhịp tự nhiên.";
     updateCalibrationTimer();
     calibrationInterval = window.setInterval(updateCalibrationTimer, 100);
@@ -206,7 +218,8 @@
         speed: ui.speed.value, textSize: ui.textSize.value, textWidth: ui.textWidth.value,
         textColor: ui.textColor.value, textOpacity: ui.textOpacity.value,
         cameraZoom: ui.cameraZoom.value, panelOpacity: ui.panelOpacity.value, format: ui.format.value,
-        theme: ui.themeSelect.value, promptPosition: ui.promptPosition.value
+        theme: ui.themeSelect.value, promptPosition: ui.promptPosition.value,
+        calibrationLanguage: ui.calibrationLanguage.value
       }));
     } catch (error) {}
   }
@@ -769,6 +782,7 @@
       if (saved.format && RATIO[saved.format]) ui.format.value = saved.format;
       if (["sage", "night", "peach"].indexOf(saved.theme) !== -1) ui.themeSelect.value = saved.theme;
       if (["above", "middle", "below"].indexOf(saved.promptPosition) !== -1) ui.promptPosition.value = saved.promptPosition;
+      if (["vi", "en"].indexOf(saved.calibrationLanguage) !== -1) ui.calibrationLanguage.value = saved.calibrationLanguage;
     } catch (error) {
       ui.scriptInput.value = DEFAULT_TEXT;
     }
@@ -798,6 +812,11 @@
     input.addEventListener("input", renderPrompt);
   });
   ui.scrollPlay.addEventListener("click", toggleScroll);
+  ui.calibrationLanguage.addEventListener("change", function () {
+    renderCalibrationSample();
+    ui.calibrationStatus.textContent = "Đã chọn đoạn mẫu " + (ui.calibrationLanguage.value === "en" ? "English" : "Tiếng Việt") + ".";
+    renderPrompt();
+  });
   ui.calibrationButton.addEventListener("click", toggleCalibration);
   ui.scrollFromCursor.addEventListener("click", startScrollFromCursor);
   ["click", "keyup", "select", "input"].forEach(function (eventName) {
@@ -828,6 +847,7 @@
   });
 
   restorePreferences();
+  renderCalibrationSample();
   setPromptPosition(ui.promptPosition.value);
   document.body.dataset.theme = ui.themeSelect.value;
   renderPrompt();
