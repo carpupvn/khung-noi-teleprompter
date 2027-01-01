@@ -618,11 +618,23 @@ body[data-theme="peach"] .calibration-button.is-measuring { background: #b9524e;
 
 /* Put the two main actions together and keep them reachable on phones. */
 .record-row {
+  position: fixed;
+  z-index: 25;
+  left: 50%;
+  bottom: 12px;
+  width: min(calc(100vw - 32px), 560px);
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   grid-template-areas: "record play" "meta export";
   gap: 8px 10px;
   align-items: center;
+  margin: 0;
+  padding: 10px 12px;
+  border-color: rgba(41,47,39,.14);
+  background: rgba(255,255,255,.94);
+  box-shadow: 0 8px 32px rgba(22,29,20,.18);
+  backdrop-filter: blur(16px);
+  transform: translateX(-50%);
 }
 .record-row #recordButton { grid-area: record; width: 100%; min-width: 0; }
 .record-row #scrollPlay { grid-area: play; }
@@ -656,6 +668,18 @@ body[data-theme="peach"] .calibration-button.is-measuring { background: #b9524e;
 .ghost-opacity-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 13px; color: #64705f; font-size: 10px; }
 .ghost-opacity-row output { color: #687e5a; font: 700 10px/1 "Manrope",sans-serif; font-variant-numeric: tabular-nums; }
 .ghost-opacity-slider { display: block; width: 100%; height: 4px; margin: 8px 0 0; accent-color: #7a9c67; cursor: pointer; }
+#timelineCard:not([hidden]) {
+  position: fixed;
+  z-index: 24;
+  left: 50%;
+  bottom: 126px;
+  width: min(calc(100vw - 32px), 536px);
+  max-height: min(34vh, 300px);
+  overflow-y: auto;
+  margin: 0;
+  transform: translateX(-50%);
+}
+body { padding-bottom: 122px; }
 body[data-theme="night"] .record-scroll-button { border-color: rgba(155,183,131,.22); color: #d5e2cc; background: #252e25; }
 body[data-theme="night"] .record-scroll-button.is-active { color: #172016; background: #91ad7b; }
 body[data-theme="night"] .ghost-opacity-row { color: #a7b0a4; }
@@ -674,20 +698,15 @@ body[data-theme="peach"] .ghost-opacity-row output { color: #a45b43; }
   .stage-wrap[data-prompt-position="below"] > .prompt-window { max-height: min(16vh, 135px); }
   .prompt-scroll { max-height: min(16vh, 135px); }
   .record-row {
-    position: fixed;
-    z-index: 25;
     left: 50%;
     right: auto;
     bottom: calc(8px + env(safe-area-inset-bottom));
     width: min(calc(100vw - 24px), 560px);
-    max-width: none;
-    margin: 0;
     padding: 9px 10px;
     border-color: rgba(41,47,39,.14);
     background: rgba(255,255,255,.94);
     box-shadow: 0 8px 32px rgba(22,29,20,.18);
     backdrop-filter: blur(16px);
-    transform: translateX(-50%);
   }
   .record-row #recordButton,
   .record-row #scrollPlay { min-height: 41px; }
@@ -697,19 +716,13 @@ body[data-theme="peach"] .ghost-opacity-row output { color: #a45b43; }
   .record-row #exportButton { min-height: 37px; padding-inline: 8px; font-size: 10px; }
   .record-row #exportButton svg { width: 13px; height: 13px; }
   #timelineCard:not([hidden]) {
-    position: fixed;
-    z-index: 24;
     left: 50%;
     right: auto;
     bottom: calc(112px + env(safe-area-inset-bottom));
     width: min(calc(100vw - 24px), 536px);
-    max-width: none;
     max-height: 30vh;
-    overflow-y: auto;
-    margin: 0;
     padding: 12px 14px;
     box-shadow: 0 8px 30px rgba(22,29,20,.18);
-    transform: translateX(-50%);
   }
   #timelineCard .timeline-help,
   #timelineCard .ghost-explainer { display: none; }

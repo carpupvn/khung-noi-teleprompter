@@ -184,7 +184,7 @@
     var ratio = RATIO[ui.format.value] || ratioParts(ui.format.value);
     var parentWidth = ui.viewfinder.parentElement.clientWidth || 400;
     var isPhoneLayout = window.matchMedia && window.matchMedia("(max-width: 760px)").matches;
-    var maxHeight = Math.min(window.innerHeight * (isPhoneLayout ? 0.5 : 0.72), isPhoneLayout ? 520 : 720);
+    var maxHeight = Math.min(window.innerHeight * (isPhoneLayout ? 0.5 : 0.62), isPhoneLayout ? 520 : 650);
     var maxWidth = Math.min(parentWidth, 460);
     var width = Math.min(maxWidth, maxHeight * ratio);
     ui.viewfinder.style.width = Math.floor(width) + "px";
