@@ -12,7 +12,9 @@
     textColor: $("textColor"), textOpacity: $("textOpacity"), textOpacityOutput: $("textOpacityOutput"),
     cameraZoom: $("cameraZoom"), cameraZoomOutput: $("cameraZoomOutput"),
     panelOpacity: $("panelOpacity"), opacityOutput: $("opacityOutput"),
-    scrollPlay: $("scrollPlay"), scrollReset: $("scrollReset"), flipCamera: $("flipCamera"),
+    scrollPlay: $("scrollPlay"), scrollPlayIcon: $("scrollPlayIcon"), scrollPlayText: $("scrollPlayText"),
+    scrollFromCursor: $("scrollFromCursor"), scrollReset: $("scrollReset"), flipCamera: $("flipCamera"),
+    cursorPosition: $("cursorPosition"),
     recordButton: $("recordButton"), recordText: $("recordText"), recordClock: $("recordClock"),
     recordCaption: $("recordCaption"), exportButton: $("exportButton"), clipCount: $("clipCount"),
     timelineCard: $("timelineCard"), timelineSlider: $("timelineSlider"), timelineTime: $("timelineTime"),
@@ -80,7 +82,8 @@
     var script = ui.scriptInput.value || "";
     ui.promptLive.textContent = script.trim() ? script : "Dán lời thoại vào khung bên dưới để bắt đầu.";
     var words = script.trim() ? script.trim().split(/\s+/).length : 0;
-    ui.wordCount.textContent = words + (words === 1 ? " từ" : " từ");
+    ui.wordCount.textContent = words + " từ";
+    updateCursorPosition();
     ui.promptLive.style.fontSize = Number(ui.textSize.value) + "px";
     ui.promptWindow.style.width = ui.textWidth.value + "%";
     ui.promptLive.style.color = ui.textColor.value;
@@ -366,8 +369,8 @@
       recorder = null;
       stopTimer();
       ui.recordButton.classList.remove("is-recording");
-      ui.recordText.textContent = "Ghi tiếp từ điểm này";
-      ui.recordCaption.textContent = "Thời lượng bản quay";
+      ui.recordText.textContent = "Ghi hình";
+      ui.recordCaption.textContent = "Không tự chạy chữ";
       updateTimeline();
       if (clips.length) {
         var end = totalDuration();
@@ -566,23 +569,67 @@
       try { await audioContext.close(); } catch (error) {}
       document.body.classList.remove("is-exporting");
       ui.exportButton.querySelector("span").textContent = "Lưu video";
-      ui.recordCaption.textContent = "Thời lượng bản quay";
+      ui.recordCaption.textContent = "Không tự chạy chữ";
       ui.stageHint.textContent = ui.ghostFrame.hidden ? "Đặt điện thoại ngang tầm mắt" : "Căn tư thế theo khung hình mờ";
       ui.recordButton.disabled = !cameraStream;
       updateTimeline();
     }
   }
 
+  function updateCursorPosition() {
+    if (!ui.cursorPosition) return;
+    var before = ui.scriptInput.value.slice(0, ui.scriptInput.selectionStart || 0);
+    var line = before.split("\n").length;
+    ui.cursorPosition.textContent = "Vị trí: dòng " + line;
+  }
+
+  function movePromptToCursor() {
+    var text = ui.promptLive.textContent || "";
+    var node = ui.promptLive.firstChild;
+    if (!node || !text.trim()) return;
+    var position = Math.max(0, Math.min(ui.scriptInput.selectionStart || 0, text.length));
+    var start = Math.min(position, Math.max(0, text.length - 1));
+    while (start < text.length - 1 && (text.charAt(start) === "\n" || text.charAt(start) === "\r")) start += 1;
+    var range = document.createRange();
+    range.setStart(node, start);
+    range.setEnd(node, Math.min(start + 1, node.length));
+    var rect = range.getBoundingClientRect();
+    var viewport = ui.promptScroll.getBoundingClientRect();
+    var max = Math.max(0, ui.promptScroll.scrollHeight - ui.promptScroll.clientHeight);
+    var destination;
+    if (rect.height > 0) {
+      destination = ui.promptScroll.scrollTop + rect.top - viewport.top - 9;
+    } else {
+      destination = max * position / Math.max(1, text.length);
+    }
+    ui.promptScroll.scrollTop = Math.max(0, Math.min(max, destination));
+  }
+
+  function syncScrollButton() {
+    ui.scrollPlay.classList.toggle("is-active", scrollRunning);
+    ui.scrollPlayIcon.textContent = scrollRunning ? "Ⅱ" : "▶";
+    ui.scrollPlayText.textContent = scrollRunning ? "Tạm dừng" : "Chạy chữ";
+    ui.scrollPlay.setAttribute("aria-label", scrollRunning ? "Tạm dừng chữ chạy" : "Chạy chữ");
+  }
+
   function toggleScroll() {
     scrollRunning = !scrollRunning;
-    ui.scrollPlay.classList.toggle("is-active", scrollRunning);
-    ui.scrollPlay.textContent = scrollRunning ? "Ⅱ" : "▶";
+    syncScrollButton();
     if (scrollRunning) {
       lastScrollTick = 0;
       scrollFrame = requestAnimationFrame(stepScroll);
     } else if (scrollFrame) {
       cancelAnimationFrame(scrollFrame);
     }
+  }
+
+  function startScrollFromCursor() {
+    if (!ui.scriptInput.value.trim()) {
+      showToast("Thêm lời thoại trước khi chạy chữ.");
+      return;
+    }
+    movePromptToCursor();
+    if (!scrollRunning) toggleScroll();
   }
 
   function stepScroll(now) {
@@ -592,8 +639,7 @@
     var max = ui.promptScroll.scrollHeight - ui.promptScroll.clientHeight;
     if (max > 0 && ui.promptScroll.scrollTop >= max) {
       scrollRunning = false;
-      ui.scrollPlay.classList.remove("is-active");
-      ui.scrollPlay.textContent = "▶";
+      syncScrollButton();
       return;
     }
     scrollFrame = requestAnimationFrame(stepScroll);
@@ -633,12 +679,15 @@
     input.addEventListener("input", renderPrompt);
   });
   ui.scrollPlay.addEventListener("click", toggleScroll);
+  ui.scrollFromCursor.addEventListener("click", startScrollFromCursor);
+  ["click", "keyup", "select", "input"].forEach(function (eventName) {
+    ui.scriptInput.addEventListener(eventName, updateCursorPosition);
+  });
   ui.scrollReset.addEventListener("click", function () {
     scrollRunning = false;
     if (scrollFrame) cancelAnimationFrame(scrollFrame);
     ui.promptScroll.scrollTop = 0;
-    ui.scrollPlay.classList.remove("is-active");
-    ui.scrollPlay.textContent = "▶";
+    syncScrollButton();
   });
   ui.recordButton.addEventListener("click", toggleRecording);
   ui.exportButton.addEventListener("click", exportTimeline);

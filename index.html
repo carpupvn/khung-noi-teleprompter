@@ -43,8 +43,8 @@
           <div class="stage-foot"><span class="foot-tip"><span class="tip-icon">↗</span> Giữ mắt gần ống kính để khung hình tự nhiên hơn</span><span class="clip-count" id="clipCount">Chưa có lượt quay</span></div>
         </div>
         <div class="record-row">
-          <button class="record-button" id="recordButton" type="button" disabled><span class="record-icon"><i></i></span><span id="recordText">Bắt đầu quay</span></button>
-          <div class="record-meta"><span class="record-clock" id="recordClock">00:00</span><span class="record-caption" id="recordCaption">Thời lượng bản quay</span></div>
+          <button class="record-button" id="recordButton" type="button" disabled><span class="record-icon"><i></i></span><span id="recordText">Ghi hình</span></button>
+          <div class="record-meta"><span class="record-clock" id="recordClock">00:00</span><span class="record-caption" id="recordCaption">Không tự chạy chữ</span></div>
           <button class="button button-export" id="exportButton" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4"/></svg><span>Lưu video</span></button>
         </div>
         <section class="timeline-card" id="timelineCard" hidden>
@@ -65,9 +65,17 @@
 Hôm nay mình muốn chia sẻ một điều nhỏ nhưng rất hữu ích. Hãy nói chậm rãi, tự nhiên và nhìn gần vào ống kính nhé.
 
 Khi sẵn sàng, mình bắt đầu thôi!</textarea>
-          <div class="script-footer"><span id="wordCount">0 từ</span><div class="scroll-controls"><button id="scrollPlay" class="tiny-button" type="button" title="Chạy chữ">▶</button><button id="scrollReset" class="tiny-button" type="button" title="Về đầu">↺</button></div></div>
+          <div class="script-footer">
+            <div class="script-meta"><span id="wordCount">0 từ</span><span class="cursor-position" id="cursorPosition">Vị trí: dòng 1</span></div>
+            <div class="scroll-controls">
+              <button id="scrollFromCursor" class="tiny-button text-start" type="button" title="Chạy từ vị trí con trỏ">Từ con trỏ</button>
+              <button id="scrollPlay" class="tiny-button text-play" type="button" title="Chạy chữ"><span id="scrollPlayIcon">▶</span><span id="scrollPlayText">Chạy chữ</span></button>
+              <button id="scrollReset" class="tiny-button" type="button" title="Về đầu">↺</button>
+            </div>
+          </div>
+          <p class="reading-hint">Đặt con trỏ ở đoạn muốn đọc, rồi chọn “Từ con trỏ”.</p>
         </section>
-        <section class="tuning-section"><div class="tuning-row"><div class="tuning-copy"><label for="speed">Tốc độ chạy chữ</label><span>Chỉnh theo nhịp nói của bạn</span></div><output id="speedOutput">38 px/giây</output></div><input id="speed" type="range" min="8" max="100" value="38"></section>
+        <section class="tuning-section"><div class="tuning-row"><div class="tuning-copy"><label for="speed">Tốc độ trôi chữ</label><span>Chỉ ảnh hưởng lời thoại, độc lập với ghi hình</span></div><output id="speedOutput">38 px/giây</output></div><input id="speed" type="range" min="8" max="100" value="38"></section>
         <section class="tuning-section"><div class="tuning-row"><div class="tuning-copy"><label for="textSize">Cỡ chữ</label><span>Dễ đọc khi nhìn gần ống kính</span></div><output id="textSizeOutput">22 px</output></div><input id="textSize" type="range" min="16" max="42" value="22"></section>
         <section class="tuning-section"><div class="tuning-row"><div class="tuning-copy"><label for="textWidth">Độ rộng vùng chữ</label><span>Vùng hẹp giúp mắt ít đảo ngang</span></div><output id="textWidthOutput">68%</output></div><input id="textWidth" type="range" min="42" max="92" value="68"></section>
         <section class="tuning-section">
