@@ -22,7 +22,7 @@
     scrollPlay: $("scrollPlay"), scrollPlayText: $("scrollPlayText"),
     scrollFromCursor: $("scrollFromCursor"), scrollReset: $("scrollReset"), flipCamera: $("flipCamera"),
     cursorPosition: $("cursorPosition"),
-    recordButton: $("recordButton"), recordText: $("recordText"), recordClock: $("recordClock"),
+    recordButton: $("recordButton"), recordText: $("recordText"), combinedButton: $("combinedButton"), combinedText: $("combinedText"), recordClock: $("recordClock"),
     recordCaption: $("recordCaption"), exportButton: $("exportButton"), clipCount: $("clipCount"),
     timelineCard: $("timelineCard"), timelineSlider: $("timelineSlider"), timelineTime: $("timelineTime"),
     timelineEnd: $("timelineEnd"), goToEnd: $("goToEnd"), ghostFrame: $("ghostFrame"),
@@ -32,6 +32,7 @@
   var cameraStream = null;
   var facingMode = "user";
   var recorder = null;
+  var combinedMode = false;
   var recordingChunks = [];
   var recordingStartedAt = 0;
   var recordingCut = null;
@@ -234,6 +235,7 @@
     ui.cameraStatus.classList.toggle("is-live", isLive);
     ui.cameraStatus.innerHTML = isLive ? "<i></i> CAMERA SẴN SÀNG" : "<i></i> CAMERA TẮT";
     ui.recordButton.disabled = !isLive || exportRunning;
+    ui.combinedButton.disabled = !isLive || exportRunning;
   }
 
   async function enableCamera() {
@@ -450,16 +452,16 @@
   function startRecording() {
     if (!cameraStream) {
       showToast("Bật camera trước khi bắt đầu quay.");
-      return;
+      return false;
     }
     if (!window.MediaRecorder) {
       showToast("Trình duyệt này chưa hỗ trợ quay video. Hãy dùng Chrome, Edge hoặc Safari mới.");
-      return;
+      return false;
     }
     var mime = getRecordingMime();
     if (!mime) {
       showToast("Trình duyệt chưa hỗ trợ định dạng video ghi hình.");
-      return;
+      return false;
     }
     recordingCut = selectedTime !== null && clips.length ? selectedTime : null;
     selectedTime = null;
@@ -490,9 +492,11 @@
       recordingChunks = [];
       recorder = null;
       stopTimer();
+      combinedMode = false;
+      syncCombinedButton();
       ui.recordButton.classList.remove("is-recording");
       ui.recordText.textContent = "Ghi hình";
-      ui.recordCaption.textContent = "Không tự chạy chữ";
+      ui.recordCaption.textContent = scrollRunning ? "Chữ vẫn đang chạy" : "Không tự chạy chữ";
       updateTimeline();
       if (clips.length) {
         var end = totalDuration();
@@ -506,10 +510,11 @@
     thisRecorder.start(350);
     ui.recordButton.classList.add("is-recording");
     ui.recordText.textContent = "Dừng quay";
-    ui.recordCaption.textContent = "Đang quay";
+    ui.recordCaption.textContent = combinedMode ? "Đang quay & chạy chữ" : "Đang quay";
     ui.timelineCard.hidden = true;
     startTimer();
     updateTimeline();
+    return true;
   }
 
   function stopRecording() {
@@ -529,9 +534,13 @@
   async function toggleRecording() {
     if (exportRunning) return;
     if (recorder) {
+      combinedMode = false;
+      syncCombinedButton();
       await stopRecording();
       return;
     }
+    combinedMode = false;
+    syncCombinedButton();
     startRecording();
   }
 
@@ -604,6 +613,7 @@
     ui.recordButton.disabled = true;
     ui.recordCaption.textContent = "Đang ghép video";
     ui.stageHint.textContent = "Đang ghép các lượt quay…";
+    ui.combinedButton.disabled = true;
     var renderClips = clips.map(function (clip) { return { blob: clip.blob, start: clip.start, end: clip.end, mime: clip.mime, mirrored: clip.mirrored, zoom: clip.zoom }; });
     var size = outputSize();
     var canvas = document.createElement("canvas");
@@ -691,9 +701,10 @@
       try { await audioContext.close(); } catch (error) {}
       document.body.classList.remove("is-exporting");
       ui.exportButton.querySelector("span").textContent = "Lưu video";
-      ui.recordCaption.textContent = "Không tự chạy chữ";
+      ui.recordCaption.textContent = scrollRunning ? "Chữ vẫn đang chạy" : "Không tự chạy chữ";
       ui.stageHint.textContent = ui.ghostFrame.hidden ? "Đặt điện thoại ngang tầm mắt" : "Căn tư thế theo khung hình mờ";
       ui.recordButton.disabled = !cameraStream;
+      ui.combinedButton.disabled = !cameraStream;
       updateTimeline();
     }
   }
@@ -731,34 +742,79 @@
     ui.scrollPlay.classList.toggle("is-active", scrollRunning);
     ui.scrollPlayText.textContent = scrollRunning ? "Tạm dừng" : "Chạy chữ";
     ui.scrollPlay.setAttribute("aria-label", scrollRunning ? "Tạm dừng chữ chạy" : "Chạy chữ");
+    ui.scrollPlay.setAttribute("aria-pressed", scrollRunning ? "true" : "false");
+  }
+
+  function startScroll(fromCursor) {
+    if (scrollRunning) return true;
+    if (!ui.scriptInput.value.trim()) {
+      showToast("Thêm lời thoại trước khi chạy chữ.");
+      return false;
+    }
+    var max = ui.promptScroll.scrollHeight - ui.promptScroll.clientHeight;
+    if (max <= 1) {
+      showToast("Đoạn này đang vừa khung. Thêm lời thoại hoặc tăng cỡ chữ để chạy chữ.");
+      return false;
+    }
+    if (ui.promptScroll.scrollTop >= max - 1) {
+      if (fromCursor) {
+        showToast("Con trỏ đang ở cuối lời thoại. Hãy đặt con trỏ lên đoạn muốn đọc.");
+        return false;
+      }
+      ui.promptScroll.scrollTop = 0;
+    }
+    scrollRunning = true;
+    syncScrollButton();
+    lastScrollTick = 0;
+    scrollFrame = requestAnimationFrame(stepScroll);
+    return true;
   }
 
   function toggleScroll(fromCursor) {
-    if (!scrollRunning) {
-      if (!ui.scriptInput.value.trim()) {
-        showToast("Thêm lời thoại trước khi chạy chữ.");
-        return;
-      }
-      var max = ui.promptScroll.scrollHeight - ui.promptScroll.clientHeight;
-      if (max <= 1) {
-        showToast("Đoạn này đang vừa khung. Thêm lời thoại hoặc tăng cỡ chữ để chạy chữ.");
-        return;
-      }
-      if (ui.promptScroll.scrollTop >= max - 1) {
-        if (fromCursor) {
-          showToast("Con trỏ đang ở cuối lời thoại. Hãy đặt con trỏ lên đoạn muốn đọc.");
-          return;
-        }
-        ui.promptScroll.scrollTop = 0;
-      }
-    }
-    scrollRunning = !scrollRunning;
-    syncScrollButton();
     if (scrollRunning) {
-      lastScrollTick = 0;
-      scrollFrame = requestAnimationFrame(stepScroll);
-    } else if (scrollFrame) {
-      cancelAnimationFrame(scrollFrame);
+      scrollRunning = false;
+      syncScrollButton();
+      if (scrollFrame) cancelAnimationFrame(scrollFrame);
+      return false;
+    }
+    return startScroll(fromCursor);
+  }
+
+  function syncCombinedButton() {
+    ui.combinedButton.classList.toggle("is-active", combinedMode);
+    ui.combinedText.textContent = combinedMode ? "Dừng quay & chạy chữ" : "Ghi hình & chạy chữ";
+    ui.combinedButton.setAttribute("aria-label", combinedMode ? "Dừng ghi hình và chạy chữ" : "Ghi hình và chạy chữ");
+    ui.combinedButton.setAttribute("aria-pressed", combinedMode ? "true" : "false");
+  }
+
+  async function toggleCombined() {
+    if (exportRunning) return;
+    if (recorder && combinedMode) {
+      combinedMode = false;
+      syncCombinedButton();
+      if (scrollRunning) toggleScroll();
+      await stopRecording();
+      return;
+    }
+    if (recorder) {
+      if (!scrollRunning && !startScroll()) return;
+      combinedMode = true;
+      syncCombinedButton();
+      ui.recordCaption.textContent = "Đang quay & chạy chữ";
+      return;
+    }
+    var scrollStartedHere = false;
+    if (!scrollRunning) {
+      if (!startScroll()) return;
+      scrollStartedHere = true;
+    }
+    combinedMode = true;
+    syncCombinedButton();
+    if (!startRecording()) {
+      combinedMode = false;
+      syncCombinedButton();
+      if (scrollStartedHere && scrollRunning) toggleScroll();
+      return;
     }
   }
 
@@ -856,6 +912,7 @@
     syncScrollButton();
   });
   ui.recordButton.addEventListener("click", toggleRecording);
+  ui.combinedButton.addEventListener("click", toggleCombined);
   ui.exportButton.addEventListener("click", exportTimeline);
   ui.timelineSlider.addEventListener("input", function () {
     selectedTime = Number(ui.timelineSlider.value);
@@ -878,6 +935,8 @@
   setPromptPosition(ui.promptPosition.value);
   document.body.dataset.theme = ui.themeSelect.value;
   renderPrompt();
+  syncScrollButton();
+  syncCombinedButton();
   resizeStage();
   updateTimeline();
   if (!window.MediaRecorder) ui.recordButton.title = "Mở bằng trình duyệt hỗ trợ MediaRecorder";

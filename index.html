@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f3f3ee">
   <meta name="description" content="Teleprompter quay video, căn lại tư thế và ghép các lượt quay ngay trên thiết bị.">
   <title>Khung nói — Teleprompter</title>
-  <link rel="stylesheet" href="styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body data-theme="sage">
   <div class="app-shell">
@@ -26,6 +26,13 @@
           <div><p class="eyebrow">PHÒNG QUAY CÁ NHÂN</p><h1>Nói tự nhiên.<br><em>Nhìn thẳng ống kính.</em></h1></div>
           <div class="format-control"><label for="format">Khung hình</label><select id="format" aria-label="Tỉ lệ khung hình"><option value="9:16">Dọc · 9:16</option><option value="4:5">Bài đăng · 4:5</option><option value="1:1">Vuông · 1:1</option><option value="16:9">Ngang · 16:9</option></select></div>
         </div>
+        <div class="record-row" role="group" aria-label="Điều khiển ghi hình và lời thoại">
+          <button class="record-button" id="recordButton" type="button" disabled><span class="record-icon"><i></i></span><span id="recordText">Ghi hình</span></button>
+          <button id="scrollPlay" class="record-scroll-button" type="button" title="Chạy chữ" aria-label="Chạy chữ" aria-pressed="false"><span class="scroll-play-icon" id="scrollPlayIcon" aria-hidden="true"><svg class="play-glyph" viewBox="0 0 24 24"><path d="M8 5.5c0-.7.8-1.1 1.4-.7l8 5.2c.5.3.5 1 0 1.4l-8 5.2c-.6.4-1.4 0-1.4-.7z"/></svg><svg class="pause-glyph" viewBox="0 0 24 24"><path d="M8 5.5v13M16 5.5v13"/></svg></span><span id="scrollPlayText">Chạy chữ</span></button>
+          <button id="combinedButton" class="record-combined-button" type="button" disabled aria-label="Ghi hình và chạy chữ" aria-pressed="false"><span class="combined-icon" aria-hidden="true"><i></i><b></b></span><span id="combinedText">Ghi hình &amp; chạy chữ</span></button>
+          <div class="record-meta"><span class="record-clock" id="recordClock">00:00</span><span class="record-caption" id="recordCaption">Không tự chạy chữ</span></div>
+          <button class="button button-export" id="exportButton" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4"/></svg><span>Lưu video</span></button>
+        </div>
         <div class="stage-wrap" id="stageWrap">
           <div class="prompt-window" id="promptWindow" aria-label="Chữ teleprompter"><div class="prompt-scroll" id="promptScroll"><p id="promptLive">Dán lời thoại vào khung bên dưới để bắt đầu.</p></div></div>
           <div class="viewfinder camera-off" id="viewfinder">
@@ -41,12 +48,6 @@
             <div class="stage-bottomline"><span class="ghost-label" id="ghostLabel" hidden><i></i> KHUNG CĂN TƯ THẾ</span><span class="stage-hint" id="stageHint">Đặt điện thoại ngang tầm mắt</span></div>
           </div>
           <div class="stage-foot"><span class="foot-tip"><span class="tip-icon">↗</span> Giữ mắt gần ống kính để khung hình tự nhiên hơn</span><span class="clip-count" id="clipCount">Chưa có lượt quay</span></div>
-        </div>
-        <div class="record-row">
-          <button class="record-button" id="recordButton" type="button" disabled><span class="record-icon"><i></i></span><span id="recordText">Ghi hình</span></button>
-          <button id="scrollPlay" class="record-scroll-button" type="button" title="Chạy chữ" aria-label="Chạy chữ"><span class="scroll-play-icon" id="scrollPlayIcon" aria-hidden="true"><svg class="play-glyph" viewBox="0 0 24 24"><path d="M8 5.5c0-.7.8-1.1 1.4-.7l8 5.2c.5.3.5 1 0 1.4l-8 5.2c-.6.4-1.4 0-1.4-.7z"/></svg><svg class="pause-glyph" viewBox="0 0 24 24"><path d="M8 5.5v13M16 5.5v13"/></svg></span><span id="scrollPlayText">Chạy chữ</span></button>
-          <div class="record-meta"><span class="record-clock" id="recordClock">00:00</span><span class="record-caption" id="recordCaption">Không tự chạy chữ</span></div>
-          <button class="button button-export" id="exportButton" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 17v4h14v-4"/></svg><span>Lưu video</span></button>
         </div>
         <section class="timeline-card" id="timelineCard" hidden>
           <div class="timeline-heading"><div><p class="eyebrow">NỐI LẠI LƯỢT QUAY</p><h2>Chọn điểm bắt đầu</h2></div><span class="timeline-time" id="timelineTime">00:00</span></div>
@@ -113,6 +114,6 @@ Khi sẵn sàng, mình bắt đầu thôi!</textarea>
     <footer class="footer"><span>KHUNG NÓI <i>·</i> Teleprompter cá nhân</span><span>Video và lời thoại được xử lý ngay trên thiết bị</span></footer>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>
