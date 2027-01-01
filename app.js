@@ -11,7 +11,7 @@
     textSizeOutput: $("textSizeOutput"), textWidth: $("textWidth"), textWidthOutput: $("textWidthOutput"),
     textColor: $("textColor"), textOpacity: $("textOpacity"), textOpacityOutput: $("textOpacityOutput"),
     cameraZoom: $("cameraZoom"), cameraZoomOutput: $("cameraZoomOutput"),
-    panelOpacity: $("panelOpacity"), opacityOutput: $("opacityOutput"),
+    panelOpacity: $("panelOpacity"), opacityOutput: $("opacityOutput"), themeSelect: $("themeSelect"),
     scrollPlay: $("scrollPlay"), scrollPlayIcon: $("scrollPlayIcon"), scrollPlayText: $("scrollPlayText"),
     scrollFromCursor: $("scrollFromCursor"), scrollReset: $("scrollReset"), flipCamera: $("flipCamera"),
     cursorPosition: $("cursorPosition"),
@@ -102,13 +102,15 @@
       window.localStorage.setItem("khungnoi-prefs", JSON.stringify({
         speed: ui.speed.value, textSize: ui.textSize.value, textWidth: ui.textWidth.value,
         textColor: ui.textColor.value, textOpacity: ui.textOpacity.value,
-        cameraZoom: ui.cameraZoom.value, panelOpacity: ui.panelOpacity.value, format: ui.format.value
+        cameraZoom: ui.cameraZoom.value, panelOpacity: ui.panelOpacity.value, format: ui.format.value,
+        theme: ui.themeSelect.value
       }));
     } catch (error) {}
   }
 
   function setCameraPreview(isLive) {
     ui.placeholder.hidden = isLive;
+    ui.viewfinder.classList.toggle("camera-off", !isLive);
     ui.cameraStatus.classList.toggle("is-live", isLive);
     ui.cameraStatus.innerHTML = isLive ? "<i></i> CAMERA SẴN SÀNG" : "<i></i> CAMERA TẮT";
     ui.recordButton.disabled = !isLive || exportRunning;
@@ -658,6 +660,7 @@
       if (saved.cameraZoom) ui.cameraZoom.value = saved.cameraZoom;
       if (saved.panelOpacity) ui.panelOpacity.value = saved.panelOpacity;
       if (saved.format && RATIO[saved.format]) ui.format.value = saved.format;
+      if (["sage", "night", "peach"].indexOf(saved.theme) !== -1) ui.themeSelect.value = saved.theme;
     } catch (error) {
       ui.scriptInput.value = DEFAULT_TEXT;
     }
@@ -674,6 +677,10 @@
     resizeStage();
     if (ui.ghostFrame.hidden) return;
     if (selectedTime !== null) updateGhost(Math.max(0, selectedTime - 0.06));
+  });
+  ui.themeSelect.addEventListener("change", function () {
+    document.body.dataset.theme = ui.themeSelect.value;
+    renderPrompt();
   });
   [ui.scriptInput, ui.speed, ui.textSize, ui.textWidth, ui.textColor, ui.textOpacity, ui.cameraZoom, ui.panelOpacity].forEach(function (input) {
     input.addEventListener("input", renderPrompt);
@@ -708,6 +715,7 @@
   });
 
   restorePreferences();
+  document.body.dataset.theme = ui.themeSelect.value;
   renderPrompt();
   resizeStage();
   updateTimeline();
