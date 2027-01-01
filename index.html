@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f3f3ee">
   <meta name="description" content="Teleprompter quay video, căn lại tư thế và ghép các lượt quay ngay trên thiết bị.">
   <title>Khung nói — Teleprompter</title>
-  <link rel="stylesheet" href="styles.css?v=12">
+  <link rel="stylesheet" href="styles.css?v=14">
 </head>
 <body data-theme="sage">
   <div class="app-shell">
@@ -37,6 +37,8 @@
           <div class="prompt-window" id="promptWindow" aria-label="Chữ teleprompter"><div class="prompt-guide" aria-hidden="true"></div><div class="prompt-scroll" id="promptScroll"><p id="promptLive">Dán lời thoại vào khung bên dưới để bắt đầu.</p></div></div>
           <div class="viewfinder camera-off" id="viewfinder">
             <video id="camera" autoplay muted playsinline aria-label="Hình xem trước camera"></video>
+            <video id="replayVideo" class="replay-video" playsinline hidden aria-label="Xem lại đoạn video đã quay"></video>
+            <video id="replayVideoAlt" class="replay-video" playsinline hidden aria-hidden="true"></video>
             <div class="camera-placeholder" id="cameraPlaceholder">
               <div class="placeholder-art"><div class="placeholder-ring"></div><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="12" width="27" height="24" rx="5"/><path d="m32 20 11-6v20l-11-6"/></svg></div>
               <strong>Sẵn sàng cho khung hình đầu tiên?</strong><span>Bật camera để xem trước và bắt đầu quay.</span>
@@ -45,17 +47,38 @@
             <img class="ghost-frame" id="ghostFrame" alt="Khung hình mờ để căn tư thế" hidden>
             <div class="stage-shade"></div>
             <div class="stage-topline"><span class="camera-status" id="cameraStatus"><i></i> CAMERA TẮT</span><span class="ratio-pill" id="ratioPill">9:16</span></div>
-            <div class="stage-bottomline"><span class="ghost-label" id="ghostLabel" hidden><i></i> KHUNG CĂN TƯ THẾ</span><span class="stage-hint" id="stageHint">Đặt điện thoại ngang tầm mắt</span></div>
+            <div class="stage-bottomline"><span class="ghost-label" id="ghostLabel" hidden><i></i> KHUNG CĂN TƯ THẾ</span><span class="replay-label" id="replayLabel" hidden><i></i> ĐANG PHÁT LẠI</span><span class="stage-hint" id="stageHint">Đặt điện thoại ngang tầm mắt</span></div>
           </div>
           <div class="stage-foot"><span class="foot-tip"><span class="tip-icon">↗</span> Giữ mắt gần ống kính để khung hình tự nhiên hơn</span><span class="clip-count" id="clipCount">Chưa có lượt quay</span></div>
         </div>
         <section class="timeline-card" id="timelineCard" hidden>
           <div class="timeline-heading"><div><p class="eyebrow">NỐI LẠI LƯỢT QUAY</p><h2>Chọn điểm bắt đầu</h2></div><span class="timeline-time" id="timelineTime">00:00</span></div>
-          <p class="timeline-help">Kéo để chọn vị trí muốn quay lại. Khung hình tại đó sẽ hiện mờ để bạn căn tư thế.</p>
+          <p class="timeline-help">Kéo để chọn vị trí hoặc bấm Phát lại (kèm tiếng) để nghe xem đã nói tới đâu. Khi tạm dừng, khung hình tại đó sẽ hiện mờ để bạn căn tư thế quay tiếp.</p>
           <input id="timelineSlider" type="range" min="0" max="0" value="0" step="0.05" aria-label="Chọn điểm nối trên video">
           <div class="timeline-scale"><span>Đầu video</span><span id="timelineEnd">00:00</span></div>
+          <div class="replay-controls" role="group" aria-label="Điều khiển phát lại video đã quay">
+            <button id="replayButton" class="replay-button" type="button" aria-pressed="false">
+              <span class="replay-icon" aria-hidden="true">
+                <svg class="play-glyph" viewBox="0 0 24 24"><path d="M8 5.5c0-.7.8-1.1 1.4-.7l8 5.2c.5.3.5 1 0 1.4l-8 5.2c-.6.4-1.4 0-1.4-.7z"/></svg>
+                <svg class="pause-glyph" viewBox="0 0 24 24"><path d="M8 5.5v13M16 5.5v13"/></svg>
+              </span>
+              <span id="replayText">Phát lại</span>
+            </button>
+            <button id="replayBack" class="replay-secondary-button" type="button" title="Lùi 3 giây và phát lại">↺ -3s</button>
+            <button id="replayFromStart" class="replay-secondary-button" type="button" title="Phát lại từ đầu video">Từ đầu</button>
+          </div>
           <div class="ghost-opacity-row"><label for="ghostOpacity">Độ mờ khung căn</label><output id="ghostOpacityOutput">42%</output></div>
           <input id="ghostOpacity" class="ghost-opacity-slider" type="range" min="10" max="85" value="42" aria-label="Độ mờ khung hình căn tư thế">
+          <label class="transition-control" for="transitionStyle">
+            <span>Chuyển cảnh nối đoạn</span>
+            <select id="transitionStyle" aria-label="Hiệu ứng chuyển cảnh giữa các lượt quay">
+              <option value="smooth">Mượt · hòa tan 0.35s</option>
+              <option value="gentle">Êm · hòa tan 0.55s</option>
+              <option value="quick">Nhanh · làm mềm tiếng 0.18s</option>
+              <option value="cut">Cắt thẳng (khử tiếng bụp)</option>
+            </select>
+          </label>
+          <p class="transition-hint">Hòa tan hình &amp; làm mềm âm thanh giúp 2 lượt quay nối liền mạch, không bị khựng hay bụp tiếng.</p>
           <div class="timeline-actions"><button id="goToEnd" class="text-button" type="button">Về cuối video</button><span class="ghost-explainer"><span></span> Khung mờ là hình mẫu căn lại</span></div>
         </section>
         <div class="small-note"><span class="note-symbol">✳</span><p><strong>Quay lại đoạn chưa ưng?</strong> Dừng video, chọn đúng thời điểm, chỉnh tư thế theo hình mờ rồi quay tiếp. Những giây phía sau điểm chọn sẽ được thay bằng lượt quay mới.</p></div>
@@ -115,6 +138,6 @@ Khi sẵn sàng, mình bắt đầu thôi!</textarea>
     <footer class="footer"><span>KHUNG NÓI <i>·</i> Teleprompter cá nhân</span><span>Video và lời thoại được xử lý ngay trên thiết bị</span></footer>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=11"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>

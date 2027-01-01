@@ -27,7 +27,10 @@
     recordCaption: $("recordCaption"), exportButton: $("exportButton"), clipCount: $("clipCount"),
     timelineCard: $("timelineCard"), timelineSlider: $("timelineSlider"), timelineTime: $("timelineTime"),
     timelineEnd: $("timelineEnd"), goToEnd: $("goToEnd"), ghostFrame: $("ghostFrame"),
-    ghostLabel: $("ghostLabel"), stageHint: $("stageHint"), toast: $("toast")
+    ghostLabel: $("ghostLabel"), replayVideo: $("replayVideo"), replayVideoAlt: $("replayVideoAlt"),
+    replayLabel: $("replayLabel"), transitionStyle: $("transitionStyle"),
+    replayButton: $("replayButton"), replayText: $("replayText"), replayBack: $("replayBack"),
+    replayFromStart: $("replayFromStart"), stageHint: $("stageHint"), toast: $("toast")
   };
 
   var cameraStream = null;
@@ -55,6 +58,53 @@
   var currentExportVideo = null;
   var currentExportMirrored = false;
   var currentExportZoom = 1;
+  var exportOutgoing = null;
+  var exportIncoming = null;
+  var exportTransitionStart = 0;
+  var exportTransitionDuration = 0;
+  var replayRunning = false;
+  var replayFrame = null;
+  var replaySessionId = 0;
+  var replayClipIndex = -1;
+  var replayClipOffset = 0;
+  var replayUrls = [];
+  var replayActiveEl = null;
+  var replayStandbyEl = null;
+  var replayPreloadedIndex = -1;
+  var replayTransition = null;
+  var TRANSITIONS = {
+    smooth: { video: 0.35, audio: 0.35 },
+    gentle: { video: 0.55, audio: 0.55 },
+    quick: { video: 0.08, audio: 0.18 },
+    cut: { video: 0.0, audio: 0.03 }
+  };
+
+  function getTransitionPreset() {
+    var key = ui.transitionStyle ? ui.transitionStyle.value : "smooth";
+    return TRANSITIONS[key] || TRANSITIONS.smooth;
+  }
+
+  function makeFadeCurve(direction, samples) {
+    var count = samples || 32;
+    var curve = new Float32Array(count);
+    for (var i = 0; i < count; i += 1) {
+      var phase = i / (count - 1);
+      curve[i] = direction === "in"
+        ? Math.sin(phase * Math.PI * 0.5)
+        : Math.cos(phase * Math.PI * 0.5);
+    }
+    return curve;
+  }
+
+  function safeSetVolume(video, value) {
+    if (!video) return;
+    try { video.volume = Math.max(0, Math.min(1, value)); } catch (error) {}
+  }
+
+  function smoothstep(t) {
+    var x = Math.max(0, Math.min(1, t));
+    return x * x * (3 - 2 * x);
+  }
   var DEFAULT_TEXT = ui.scriptInput.value;
   var CALIBRATION_SAMPLES = {
     vi: ui.calibrationSample.textContent.trim(),
@@ -271,7 +321,8 @@
         textColor: ui.textColor.value, textOpacity: ui.textOpacity.value,
         cameraZoom: ui.cameraZoom.value, panelOpacity: ui.panelOpacity.value, ghostOpacity: ui.ghostOpacity.value, format: ui.format.value,
         theme: ui.themeSelect.value, promptPosition: ui.promptPosition.value,
-        calibrationLanguage: ui.calibrationLanguage.value
+        calibrationLanguage: ui.calibrationLanguage.value,
+        transitionStyle: ui.transitionStyle ? ui.transitionStyle.value : "smooth"
       }));
     } catch (error) {}
   }
@@ -329,6 +380,9 @@
     var duration = totalDuration();
     ui.timelineCard.hidden = clips.length === 0 || !!recorder;
     ui.exportButton.disabled = clips.length === 0 || !!recorder || exportRunning;
+    if (ui.replayButton) ui.replayButton.disabled = clips.length === 0 || !!recorder || exportRunning;
+    if (ui.replayBack) ui.replayBack.disabled = clips.length === 0 || !!recorder || exportRunning;
+    if (ui.replayFromStart) ui.replayFromStart.disabled = clips.length === 0 || !!recorder || exportRunning;
     if (clips.length > 0) {
       ui.clipCount.textContent = clips.length + (clips.length === 1 ? " lượt quay" : " lượt quay") + " · " + formatTime(duration);
       ui.timelineSlider.max = String(Math.max(duration, 0.05));
@@ -381,7 +435,10 @@
   }
 
   function seekVideo(video, time) {
-    var destination = Math.max(0, Math.min(time, Math.max(0, video.duration - 0.04)));
+    var hasFiniteDuration = Number.isFinite(video.duration) && video.duration > 0;
+    var destination = hasFiniteDuration
+      ? Math.max(0, Math.min(time, Math.max(0, video.duration - 0.04)))
+      : Math.max(0, time);
     if (Math.abs(video.currentTime - destination) < 0.025) return Promise.resolve();
     return new Promise(function (resolve) {
       var timer = window.setTimeout(finish, 2400);
@@ -461,7 +518,309 @@
     ghostRequest += 1;
     ui.ghostFrame.hidden = true;
     ui.ghostLabel.hidden = true;
-    ui.stageHint.textContent = "Đặt điện thoại ngang tầm mắt";
+    if (!replayRunning) ui.stageHint.textContent = "Đặt điện thoại ngang tầm mắt";
+  }
+
+  function syncReplayButton() {
+    if (!ui.replayButton) return;
+    ui.replayButton.classList.toggle("is-playing", replayRunning);
+    ui.replayButton.setAttribute("aria-pressed", replayRunning ? "true" : "false");
+    ui.replayText.textContent = replayRunning ? "Tạm dừng" : "Phát lại";
+  }
+
+  function revokeReplayUrls() {
+    replayUrls.forEach(function (url) {
+      if (url) URL.revokeObjectURL(url);
+    });
+    replayUrls = [];
+  }
+
+  function clipStartOffset(index) {
+    var offset = 0;
+    for (var i = 0; i < index; i += 1) {
+      offset += Math.max(0, clips[i].end - clips[i].start);
+    }
+    return offset;
+  }
+
+  function resetVideoElement(video) {
+    if (!video) return;
+    try { video.pause(); } catch (error) {}
+    video.onended = null;
+    video.hidden = true;
+    video.style.opacity = "0";
+    video.style.zIndex = "2";
+    video.removeAttribute("src");
+    try { video.load(); } catch (error) {}
+  }
+
+  function stopReplay(options) {
+    var opts = options || {};
+    var wasRunning = replayRunning;
+    replaySessionId += 1;
+    replayRunning = false;
+    replayClipIndex = -1;
+    replayPreloadedIndex = -1;
+    replayTransition = null;
+    if (replayFrame) {
+      cancelAnimationFrame(replayFrame);
+      replayFrame = null;
+    }
+    resetVideoElement(ui.replayVideo);
+    resetVideoElement(ui.replayVideoAlt);
+    replayActiveEl = null;
+    replayStandbyEl = null;
+    revokeReplayUrls();
+    ui.viewfinder.classList.remove("is-replaying");
+    if (ui.replayLabel) ui.replayLabel.hidden = true;
+    syncReplayButton();
+    if (wasRunning && opts.showGhost !== false && clips.length && selectedTime !== null) {
+      updateGhost(Math.max(0, selectedTime - 0.03));
+    } else if (!clips.length || opts.hideHint) {
+      ui.stageHint.textContent = ui.ghostFrame.hidden ? "Đặt điện thoại ngang tầm mắt" : "Căn tư thế theo khung hình mờ";
+    }
+  }
+
+  function getReplayUrl(clipIndex) {
+    if (!clips[clipIndex]) return "";
+    if (!replayUrls[clipIndex]) replayUrls[clipIndex] = URL.createObjectURL(clips[clipIndex].blob);
+    return replayUrls[clipIndex];
+  }
+
+  function applyClipTransform(video, clip) {
+    video.style.transform = (clip.mirrored ? "scaleX(-1) " : "") + "scale(" + (clip.zoom || 1) + ")";
+  }
+
+  async function preloadNextReplayClip(nextIndex, sessionId) {
+    if (sessionId !== replaySessionId || !clips[nextIndex] || !replayStandbyEl) return;
+    if (replayPreloadedIndex === nextIndex) return;
+    replayPreloadedIndex = nextIndex;
+    var nextClip = clips[nextIndex];
+    var video = replayStandbyEl;
+    video.onended = null;
+    video.hidden = false;
+    video.style.opacity = "0";
+    video.style.zIndex = "2";
+    video.muted = false;
+    safeSetVolume(video, 0);
+    applyClipTransform(video, nextClip);
+    video.src = getReplayUrl(nextIndex);
+    try {
+      await waitForVideo(video);
+      if (sessionId !== replaySessionId || replayPreloadedIndex !== nextIndex) return;
+      if (nextClip.start > 0.02) await seekVideo(video, nextClip.start);
+    } catch (error) {
+      if (sessionId === replaySessionId && replayPreloadedIndex === nextIndex) replayPreloadedIndex = -1;
+    }
+  }
+
+  function finishReplayTransition(sessionId) {
+    if (!replayTransition || sessionId !== replaySessionId) return;
+    var done = replayTransition;
+    replayTransition = null;
+    try { done.fromEl.pause(); } catch (error) {}
+    done.fromEl.onended = null;
+    done.fromEl.style.opacity = "0";
+    done.fromEl.style.zIndex = "2";
+    done.toEl.style.opacity = "1";
+    done.toEl.style.zIndex = "3";
+    safeSetVolume(done.toEl, 1);
+    safeSetVolume(done.fromEl, 0);
+    replayActiveEl = done.toEl;
+    replayStandbyEl = done.fromEl;
+    replayClipIndex = done.nextIndex;
+    replayClipOffset = clipStartOffset(done.nextIndex);
+    replayPreloadedIndex = -1;
+    bindReplayEnded(replayActiveEl, done.nextIndex, sessionId);
+    if (done.nextIndex + 1 < clips.length) preloadNextReplayClip(done.nextIndex + 1, sessionId);
+  }
+
+  function bindReplayEnded(video, clipIndex, sessionId) {
+    video.onended = function () {
+      if (sessionId !== replaySessionId || !replayRunning) return;
+      if (replayTransition && replayTransition.fromEl === video) {
+        finishReplayTransition(sessionId);
+        return;
+      }
+      if (clipIndex + 1 < clips.length && !replayTransition) {
+        beginReplayTransition(clipIndex, sessionId);
+      } else if (clipIndex + 1 >= clips.length) {
+        selectedTime = totalDuration();
+        ui.timelineSlider.value = String(selectedTime);
+        ui.timelineTime.textContent = formatTime(selectedTime);
+        stopReplay({ showGhost: true });
+      }
+    };
+  }
+
+  async function beginReplayTransition(fromIndex, sessionId) {
+    var nextIndex = fromIndex + 1;
+    if (sessionId !== replaySessionId || !replayRunning || replayTransition || !clips[nextIndex]) return;
+    var fromEl = replayActiveEl;
+    var toEl = replayStandbyEl;
+    var fromClip = clips[fromIndex];
+    var nextClip = clips[nextIndex];
+    var preset = getTransitionPreset();
+    var fromLen = Math.max(0.1, fromClip.end - fromClip.start);
+    var nextLen = Math.max(0.1, nextClip.end - nextClip.start);
+    var videoFade = Math.min(preset.video, fromLen * 0.35, nextLen * 0.35);
+    var audioFade = Math.min(preset.audio, fromLen * 0.35, nextLen * 0.35);
+    var totalFade = Math.max(videoFade, audioFade);
+
+    replayTransition = {
+      fromEl: fromEl,
+      toEl: toEl,
+      nextIndex: nextIndex,
+      startAt: 0,
+      videoFadeMs: videoFade * 1000,
+      audioFadeMs: audioFade * 1000,
+      totalFadeMs: totalFade * 1000
+    };
+
+    if (replayPreloadedIndex !== nextIndex) {
+      await preloadNextReplayClip(nextIndex, sessionId);
+      if (sessionId !== replaySessionId || !replayTransition) return;
+    }
+
+    toEl.hidden = false;
+    toEl.style.zIndex = "3";
+    fromEl.style.zIndex = "2";
+    safeSetVolume(toEl, 0);
+    toEl.style.opacity = videoFade > 0.01 ? "0" : "1";
+
+    try {
+      await toEl.play();
+    } catch (error) {
+      if (sessionId !== replaySessionId) return;
+      replayTransition = null;
+      stopReplay({ showGhost: true });
+      showToast("Không thể chuyển sang lượt quay tiếp theo.", 3600);
+      return;
+    }
+    if (sessionId !== replaySessionId || !replayTransition) return;
+    replayTransition.startAt = performance.now();
+    if (totalFade <= 0.015) finishReplayTransition(sessionId);
+  }
+
+  async function playClipAt(clipIndex, sourceTime, sessionId) {
+    if (sessionId !== replaySessionId || !clips[clipIndex]) return;
+    var clip = clips[clipIndex];
+    replayActiveEl = ui.replayVideo;
+    replayStandbyEl = ui.replayVideoAlt || ui.replayVideo;
+    replayClipIndex = clipIndex;
+    replayClipOffset = clipStartOffset(clipIndex);
+    replayPreloadedIndex = -1;
+    applyClipTransform(replayActiveEl, clip);
+    replayActiveEl.muted = false;
+    safeSetVolume(replayActiveEl, 1);
+    replayActiveEl.hidden = false;
+    replayActiveEl.style.opacity = "1";
+    replayActiveEl.style.zIndex = "3";
+    replayActiveEl.src = getReplayUrl(clipIndex);
+    try {
+      await waitForVideo(replayActiveEl);
+      if (sessionId !== replaySessionId) return;
+      if (sourceTime > 0.02) await seekVideo(replayActiveEl, sourceTime);
+      if (sessionId !== replaySessionId) return;
+      bindReplayEnded(replayActiveEl, clipIndex, sessionId);
+      await replayActiveEl.play();
+      if (sessionId !== replaySessionId) return;
+      if (clipIndex + 1 < clips.length) preloadNextReplayClip(clipIndex + 1, sessionId);
+      tickReplay(sessionId);
+    } catch (error) {
+      if (sessionId !== replaySessionId) return;
+      stopReplay({ showGhost: true });
+      showToast("Không thể phát lại lượt quay này. Hãy thử lại.", 3800);
+    }
+  }
+
+  function tickReplay(sessionId) {
+    if (!replayRunning || sessionId !== replaySessionId) return;
+    if (replayTransition && replayTransition.startAt > 0) {
+      var elapsed = performance.now() - replayTransition.startAt;
+      var audioPhase = replayTransition.audioFadeMs > 0
+        ? Math.max(0, Math.min(1, elapsed / replayTransition.audioFadeMs))
+        : 1;
+      var videoPhase = replayTransition.videoFadeMs > 0
+        ? smoothstep(elapsed / replayTransition.videoFadeMs)
+        : 1;
+      safeSetVolume(replayTransition.fromEl, Math.cos(audioPhase * Math.PI * 0.5));
+      safeSetVolume(replayTransition.toEl, Math.sin(audioPhase * Math.PI * 0.5));
+      replayTransition.toEl.style.opacity = String(videoPhase);
+      if (elapsed >= replayTransition.totalFadeMs) finishReplayTransition(sessionId);
+    }
+    var activeClip = clips[replayClipIndex];
+    var activeEl = replayActiveEl;
+    if (!activeClip || !activeEl) {
+      stopReplay({ showGhost: true });
+      return;
+    }
+    var duration = totalDuration();
+    var current = Math.max(activeClip.start, activeEl.currentTime || activeClip.start);
+    var timelinePos = Math.min(duration, replayClipOffset + (current - activeClip.start));
+    selectedTime = timelinePos;
+    ui.timelineSlider.value = String(timelinePos);
+    ui.timelineTime.textContent = formatTime(timelinePos);
+    if (!replayTransition && replayClipIndex + 1 < clips.length) {
+      var preset = getTransitionPreset();
+      var nextClip = clips[replayClipIndex + 1];
+      var fromLen = Math.max(0.1, activeClip.end - activeClip.start);
+      var nextLen = Math.max(0.1, nextClip.end - nextClip.start);
+      var lead = Math.max(
+        Math.min(preset.video, fromLen * 0.35, nextLen * 0.35),
+        Math.min(preset.audio, fromLen * 0.35, nextLen * 0.35)
+      );
+      if (current >= activeClip.end - Math.max(0.05, lead)) {
+        beginReplayTransition(replayClipIndex, sessionId);
+      }
+    } else if (!replayTransition && current >= activeClip.end - 0.03) {
+      selectedTime = duration;
+      ui.timelineSlider.value = String(duration);
+      ui.timelineTime.textContent = formatTime(duration);
+      stopReplay({ showGhost: true });
+      return;
+    }
+    replayFrame = requestAnimationFrame(function () { tickReplay(sessionId); });
+  }
+
+  async function startReplayFrom(startTime) {
+    if (exportRunning || recorder) return;
+    if (!clips.length) {
+      showToast("Chưa có lượt quay nào để phát lại.");
+      return;
+    }
+    var duration = totalDuration();
+    var target = Math.max(0, Math.min(duration, Number(startTime) || 0));
+    var location = locateClip(target);
+    if (!location) return;
+    stopReplay({ showGhost: false, hideHint: true });
+    replayRunning = true;
+    var sessionId = replaySessionId;
+    selectedTime = target;
+    ui.timelineSlider.value = String(target);
+    ui.timelineTime.textContent = formatTime(target);
+    hideGhost();
+    ui.viewfinder.classList.add("is-replaying");
+    ui.replayVideo.hidden = false;
+    if (ui.replayLabel) ui.replayLabel.hidden = false;
+    ui.stageHint.textContent = "Đang phát lại · tạm dừng tại chỗ muốn quay lại";
+    syncReplayButton();
+    await playClipAt(location.clipIndex, location.sourceTime, sessionId);
+  }
+
+  function toggleReplay() {
+    if (replayRunning) {
+      stopReplay({ showGhost: true });
+      return;
+    }
+    if (!clips.length) {
+      showToast("Chưa có lượt quay nào để phát lại.");
+      return;
+    }
+    var duration = totalDuration();
+    var current = selectedTime === null ? 0 : selectedTime;
+    var startAt = current >= duration - 0.15 ? 0 : current;
+    startReplayFrom(startAt);
   }
 
   function trimClipsAt(time) {
@@ -510,6 +869,7 @@
       showToast("Trình duyệt chưa hỗ trợ định dạng video ghi hình.");
       return false;
     }
+    stopReplay({ showGhost: false, hideHint: true });
     recordingCut = selectedTime !== null && clips.length ? selectedTime : null;
     selectedTime = null;
     hideGhost();
@@ -653,6 +1013,7 @@
       return;
     }
 
+    stopReplay({ showGhost: false, hideHint: true });
     exportRunning = true;
     document.body.classList.add("is-exporting");
     ui.exportButton.disabled = true;
@@ -674,11 +1035,26 @@
     var outputRecorder;
     var outputChunks = [];
     var videos = [];
+    var gainNodes = [];
     var urls = [];
+    var fadeInCurve = makeFadeCurve("in", 32);
+    var fadeOutCurve = makeFadeCurve("out", 32);
+    var preset = getTransitionPreset();
 
     function drawExport() {
       if (!exportRunning) return;
-      if (currentExportVideo && currentExportVideo.readyState >= 2) drawCover(context, currentExportVideo, canvas.width, canvas.height, currentExportMirrored, currentExportZoom);
+      if (exportOutgoing && exportOutgoing.video.readyState >= 2) {
+        drawCover(context, exportOutgoing.video, canvas.width, canvas.height, exportOutgoing.mirrored, exportOutgoing.zoom);
+      }
+      if (exportIncoming && exportIncoming.video.readyState >= 2) {
+        var alpha = exportTransitionDuration > 0
+          ? smoothstep((performance.now() - exportTransitionStart) / exportTransitionDuration)
+          : 1;
+        context.save();
+        context.globalAlpha = alpha;
+        drawCover(context, exportIncoming.video, canvas.width, canvas.height, exportIncoming.mirrored, exportIncoming.zoom);
+        context.restore();
+      }
       exportFrame = requestAnimationFrame(drawExport);
     }
 
@@ -693,8 +1069,13 @@
         urls.push(video.src);
         videos.push(video);
         await waitForVideo(video);
+        if (renderClips[i].start > 0.02) await seekVideo(video, renderClips[i].start);
         var source = audioContext.createMediaElementSource(video);
-        source.connect(destination);
+        var gainNode = audioContext.createGain();
+        gainNode.gain.value = 0;
+        source.connect(gainNode);
+        gainNode.connect(destination);
+        gainNodes.push(gainNode);
       }
       var exportMime = mime;
       outputRecorder = new MediaRecorder(media, { mimeType: exportMime, videoBitsPerSecond: 6500000, audioBitsPerSecond: 160000 });
@@ -705,22 +1086,74 @@
       });
       outputRecorder.start(400);
       exportRunning = true;
+      exportOutgoing = null;
+      exportIncoming = null;
       drawExport();
 
+      var activePlayerStarted = false;
       for (var j = 0; j < renderClips.length; j += 1) {
         var item = renderClips[j];
         var player = videos[j];
-        currentExportVideo = player;
-        currentExportMirrored = !!item.mirrored;
-        currentExportZoom = item.zoom || 1;
-        if (item.start > 0.02) await seekVideo(player, item.start);
+        var gain = gainNodes[j];
         var end = Math.min(item.end, Number.isFinite(player.duration) ? player.duration : item.end);
-        try { await player.play(); } catch (error) { throw new Error("Trình duyệt không phát được một lượt quay để ghép."); }
-        await waitForClipEnd(player, end, Math.max(0.1, end - item.start));
-        player.pause();
+        var clipLen = Math.max(0.1, end - item.start);
+        var currentLayer = { video: player, mirrored: !!item.mirrored, zoom: item.zoom || 1 };
+        exportOutgoing = currentLayer;
+        exportIncoming = null;
+        if (!activePlayerStarted) {
+          var introT = audioContext.currentTime;
+          gain.gain.cancelScheduledValues(introT);
+          gain.gain.setValueCurveAtTime(fadeInCurve, introT, Math.max(0.02, Math.min(0.05, clipLen * 0.25)));
+          try { await player.play(); } catch (error) { throw new Error("Trình duyệt không phát được một lượt quay để ghép."); }
+          activePlayerStarted = true;
+        }
+
+        if (j + 1 < renderClips.length) {
+          var nextItem = renderClips[j + 1];
+          var nextPlayer = videos[j + 1];
+          var nextGain = gainNodes[j + 1];
+          var nextEnd = Math.min(nextItem.end, Number.isFinite(nextPlayer.duration) ? nextPlayer.duration : nextItem.end);
+          var nextLen = Math.max(0.1, nextEnd - nextItem.start);
+          var videoFade = Math.min(preset.video, clipLen * 0.35, nextLen * 0.35);
+          var audioFade = Math.min(preset.audio, clipLen * 0.35, nextLen * 0.35);
+          var overlap = Math.max(videoFade, audioFade);
+          var triggerAt = Math.max(item.start + 0.05, end - Math.max(0.05, overlap));
+
+          await waitForClipEnd(player, triggerAt, clipLen);
+
+          nextGain.gain.cancelScheduledValues(audioContext.currentTime);
+          nextGain.gain.setValueAtTime(0, audioContext.currentTime);
+          try { await nextPlayer.play(); } catch (error) { throw new Error("Trình duyệt không phát được lượt quay tiếp theo để ghép."); }
+
+          var crossT = audioContext.currentTime;
+          var safeAudioFade = Math.max(0.02, audioFade);
+          gain.gain.cancelScheduledValues(crossT);
+          gain.gain.setValueCurveAtTime(fadeOutCurve, crossT, safeAudioFade);
+          nextGain.gain.cancelScheduledValues(crossT);
+          nextGain.gain.setValueCurveAtTime(fadeInCurve, crossT, safeAudioFade);
+
+          exportIncoming = { video: nextPlayer, mirrored: !!nextItem.mirrored, zoom: nextItem.zoom || 1 };
+          exportTransitionStart = performance.now();
+          exportTransitionDuration = videoFade * 1000;
+
+          await new Promise(function (resolve) { window.setTimeout(resolve, Math.max(25, overlap * 1000)); });
+          player.pause();
+          exportOutgoing = exportIncoming;
+          exportIncoming = null;
+          activePlayerStarted = true;
+        } else {
+          var outroFade = Math.min(0.06, clipLen * 0.25);
+          var outroStart = Math.max(item.start + 0.04, end - outroFade);
+          await waitForClipEnd(player, outroStart, clipLen);
+          var outroT = audioContext.currentTime;
+          gain.gain.cancelScheduledValues(outroT);
+          gain.gain.setValueCurveAtTime(fadeOutCurve, outroT, Math.max(0.02, outroFade));
+          await waitForClipEnd(player, end, outroFade + 0.15);
+          player.pause();
+        }
       }
-      currentExportVideo = null;
-      await new Promise(function (resolve) { window.setTimeout(resolve, 260); });
+      exportIncoming = null;
+      await new Promise(function (resolve) { window.setTimeout(resolve, 200); });
       outputRecorder.stop();
       await stopped;
       var blob = new Blob(outputChunks, { type: outputRecorder.mimeType || mime });
@@ -740,7 +1173,10 @@
     } finally {
       exportRunning = false;
       currentExportVideo = null;
+      exportOutgoing = null;
+      exportIncoming = null;
       if (exportFrame) cancelAnimationFrame(exportFrame);
+      gainNodes.forEach(function (node) { try { node.disconnect(); } catch (error) {} });
       videos.forEach(function (video) { video.pause(); video.removeAttribute("src"); video.load(); });
       urls.forEach(function (url) { URL.revokeObjectURL(url); });
       canvasStream.getTracks().forEach(function (track) { track.stop(); });
@@ -934,6 +1370,7 @@
       if (["sage", "night", "peach"].indexOf(saved.theme) !== -1) ui.themeSelect.value = saved.theme;
       if (["above", "middle", "below"].indexOf(saved.promptPosition) !== -1) ui.promptPosition.value = saved.promptPosition;
       if (["vi", "en"].indexOf(saved.calibrationLanguage) !== -1) ui.calibrationLanguage.value = saved.calibrationLanguage;
+      if (ui.transitionStyle && TRANSITIONS[saved.transitionStyle]) ui.transitionStyle.value = saved.transitionStyle;
     } catch (error) {
       ui.scriptInput.value = DEFAULT_TEXT;
     }
@@ -1020,19 +1457,45 @@
   ui.combinedButton.addEventListener("click", toggleCombined);
   ui.exportButton.addEventListener("click", exportTimeline);
   ui.timelineSlider.addEventListener("input", function () {
+    if (replayRunning) stopReplay({ showGhost: false, hideHint: true });
     selectedTime = Number(ui.timelineSlider.value);
     ui.timelineTime.textContent = formatTime(selectedTime);
   });
   ui.timelineSlider.addEventListener("change", function () { updateGhost(Number(ui.timelineSlider.value)); });
   ui.goToEnd.addEventListener("click", function () {
+    if (replayRunning) stopReplay({ showGhost: false, hideHint: true });
     selectedTime = totalDuration();
     ui.timelineSlider.value = String(selectedTime);
     ui.timelineTime.textContent = formatTime(selectedTime);
     updateGhost(Math.max(0, selectedTime - 0.06));
   });
+  ui.replayButton.addEventListener("click", toggleReplay);
+  ui.replayBack.addEventListener("click", function () {
+    if (!clips.length) return;
+    var current = selectedTime === null ? totalDuration() : selectedTime;
+    startReplayFrom(Math.max(0, current - 3));
+  });
+  ui.replayFromStart.addEventListener("click", function () {
+    if (!clips.length) return;
+    startReplayFrom(0);
+  });
+  ui.replayVideo.addEventListener("click", function () {
+    if (replayRunning) stopReplay({ showGhost: true });
+  });
+  if (ui.replayVideoAlt) {
+    ui.replayVideoAlt.addEventListener("click", function () {
+      if (replayRunning) stopReplay({ showGhost: true });
+    });
+  }
+  if (ui.transitionStyle) {
+    ui.transitionStyle.addEventListener("change", function () {
+      renderPrompt();
+    });
+  }
   window.addEventListener("resize", resizeStage);
   document.addEventListener("visibilitychange", function () {
     if (document.hidden && scrollRunning) toggleScroll();
+    if (document.hidden && replayRunning) stopReplay({ showGhost: true });
   });
 
   restorePreferences();
