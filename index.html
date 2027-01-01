@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f3f3ee">
   <meta name="description" content="Teleprompter quay video, căn lại tư thế và ghép các lượt quay ngay trên thiết bị.">
   <title>Khung nói — Teleprompter</title>
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body data-theme="sage">
   <div class="app-shell">
@@ -78,6 +78,13 @@ Khi sẵn sàng, mình bắt đầu thôi!</textarea>
         <section class="tuning-section"><div class="tuning-row"><div class="tuning-copy"><label for="speed">Tốc độ trôi chữ</label><span>Chỉ ảnh hưởng lời thoại, độc lập với ghi hình</span></div><output id="speedOutput">38 px/giây</output></div><input id="speed" type="range" min="8" max="100" value="38"></section>
         <section class="tuning-section"><div class="tuning-row"><div class="tuning-copy"><label for="textSize">Cỡ chữ</label><span>Dễ đọc khi nhìn gần ống kính</span></div><output id="textSizeOutput">22 px</output></div><input id="textSize" type="range" min="16" max="42" value="22"></section>
         <section class="tuning-section"><div class="tuning-row"><div class="tuning-copy"><label for="textWidth">Độ rộng vùng chữ</label><span>Vùng hẹp giúp mắt ít đảo ngang</span></div><output id="textWidthOutput">68%</output></div><input id="textWidth" type="range" min="42" max="92" value="68"></section>
+        <section class="calibration-card" aria-labelledby="calibrationHeading">
+          <div class="calibration-heading"><div><p class="eyebrow">TỰ ĐỘNG CĂN TỐC ĐỘ</p><h3 id="calibrationHeading">Đo nhịp đọc</h3></div><span class="calibration-mark" aria-hidden="true">01</span></div>
+          <p class="calibration-help">Bấm bắt đầu, đọc đoạn mẫu thành tiếng, rồi bấm dừng để áp dụng.</p>
+          <blockquote class="calibration-sample" id="calibrationSample">Trước khi bắt đầu một video, mình dành một nhịp để hít thở và thả lỏng vai. Sau đó, mình nhìn gần vào ống kính, nói từng ý rõ ràng và nghỉ ngắn giữa các câu. Nếu lỡ vấp, mình có thể dừng lại, giữ nguyên tư thế rồi bắt đầu lại từ ý vừa nói. Người xem sẽ dễ theo dõi hơn khi lời nói có nhịp điệu tự nhiên. Mình không cần đọc thật nhanh hay cố nhớ từng chữ; chỉ cần truyền đạt trọn vẹn điều mình muốn chia sẻ. Khi cảm thấy thoải mái, mình tiếp tục nói đến hết đoạn với tốc độ ổn định.</blockquote>
+          <div class="calibration-controls"><output class="calibration-timer" id="calibrationTimer" aria-label="Thời gian đo">00:00.0</output><button class="calibration-button" id="calibrationButton" type="button" aria-pressed="false">Bắt đầu đo</button></div>
+          <p class="calibration-status" id="calibrationStatus" aria-live="polite">Tốc độ sẽ được tính theo cỡ chữ và độ rộng khung hiện tại.</p>
+        </section>
         <label class="theme-control placement-control" for="promptPosition"><span>Vị trí lời thoại</span><select id="promptPosition" aria-label="Vị trí lời thoại"><option value="above">Phía trên video</option><option value="middle">Giữa video</option><option value="below">Phía dưới video</option></select></label>
       </aside>
       <aside class="control-panel control-panel-right">
@@ -103,6 +110,6 @@ Khi sẵn sàng, mình bắt đầu thôi!</textarea>
     <footer class="footer"><span>KHUNG NÓI <i>·</i> Teleprompter cá nhân</span><span>Video và lời thoại được xử lý ngay trên thiết bị</span></footer>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

@@ -11,6 +11,8 @@
     promptLive: $("promptLive"), scriptInput: $("scriptInput"), wordCount: $("wordCount"),
     speed: $("speed"), speedOutput: $("speedOutput"), textSize: $("textSize"),
     textSizeOutput: $("textSizeOutput"), textWidth: $("textWidth"), textWidthOutput: $("textWidthOutput"),
+    calibrationSample: $("calibrationSample"), calibrationButton: $("calibrationButton"),
+    calibrationTimer: $("calibrationTimer"), calibrationStatus: $("calibrationStatus"),
     textColor: $("textColor"), textOpacity: $("textOpacity"), textOpacityOutput: $("textOpacityOutput"),
     cameraZoom: $("cameraZoom"), cameraZoomOutput: $("cameraZoomOutput"),
     panelOpacity: $("panelOpacity"), panelOpacityControl: $("panelOpacityControl"),
@@ -32,6 +34,8 @@
   var recordingStartedAt = 0;
   var recordingCut = null;
   var recordTimer = null;
+  var calibrationStartedAt = null;
+  var calibrationInterval = null;
   var clips = [];
   var selectedTime = null;
   var ghostRequest = 0;
@@ -59,6 +63,82 @@
     var mins = Math.floor(value / 60);
     var secs = value % 60;
     return String(mins).padStart(2, "0") + ":" + String(secs).padStart(2, "0");
+  }
+
+  function formatCalibrationTime(milliseconds) {
+    var tenths = Math.floor(Math.max(0, milliseconds) / 100);
+    var seconds = Math.floor(tenths / 10);
+    var mins = Math.floor(seconds / 60);
+    var secs = seconds % 60;
+    return String(mins).padStart(2, "0") + ":" + String(secs).padStart(2, "0") + "." + String(tenths % 10);
+  }
+
+  function updateCalibrationTimer() {
+    if (calibrationStartedAt === null) return;
+    ui.calibrationTimer.textContent = formatCalibrationTime(performance.now() - calibrationStartedAt);
+  }
+
+  function resetCalibrationControls() {
+    calibrationStartedAt = null;
+    window.clearInterval(calibrationInterval);
+    calibrationInterval = null;
+    ui.calibrationButton.textContent = "Bắt đầu đo";
+    ui.calibrationButton.classList.remove("is-measuring");
+    ui.calibrationButton.setAttribute("aria-pressed", "false");
+  }
+
+  function measureSampleHeight() {
+    var previousText = ui.promptLive.textContent;
+    var previousScroll = ui.promptScroll.scrollTop;
+    ui.promptLive.textContent = ui.calibrationSample.textContent.trim();
+    var sampleHeight = ui.promptLive.getBoundingClientRect().height;
+    ui.promptLive.textContent = previousText;
+    var maxScroll = Math.max(0, ui.promptScroll.scrollHeight - ui.promptScroll.clientHeight);
+    ui.promptScroll.scrollTop = Math.min(previousScroll, maxScroll);
+    return sampleHeight;
+  }
+
+  function stopCalibration() {
+    if (calibrationStartedAt === null) return;
+    var elapsed = performance.now() - calibrationStartedAt;
+    updateCalibrationTimer();
+    resetCalibrationControls();
+    if (elapsed < 5000) {
+      ui.calibrationStatus.textContent = "Đoạn đọc hơi ngắn. Hãy bắt đầu lại và đọc hết đoạn mẫu.";
+      showToast("Hãy đọc hết đoạn mẫu rồi bấm dừng để đo chính xác hơn.");
+      return;
+    }
+    var sampleHeight = measureSampleHeight();
+    if (!sampleHeight || !isFinite(sampleHeight)) {
+      ui.calibrationStatus.textContent = "Chưa đo được khung chữ. Hãy thử lại sau khi trang hiển thị đầy đủ.";
+      showToast("Chưa đo được khung chữ. Hãy thử lại.");
+      return;
+    }
+    var rawSpeed = sampleHeight / (elapsed / 1000);
+    var minimum = Number(ui.speed.min) || 8;
+    var maximum = Number(ui.speed.max) || 100;
+    var appliedSpeed = Math.max(minimum, Math.min(maximum, Math.round(rawSpeed)));
+    ui.speed.value = String(appliedSpeed);
+    renderPrompt();
+    var limited = rawSpeed < minimum || rawSpeed > maximum;
+    ui.calibrationStatus.textContent = "Đã căn " + appliedSpeed + " px/giây theo nhịp đọc, cỡ chữ " + ui.textSize.value + " px và khung " + ui.textWidth.value + "%" + (limited ? " (đã giới hạn trong khoảng điều chỉnh)." : ".");
+    showToast("Đã đo và áp dụng " + appliedSpeed + " px/giây.");
+  }
+
+  function toggleCalibration() {
+    if (calibrationStartedAt !== null) {
+      stopCalibration();
+      return;
+    }
+    if (scrollRunning) toggleScroll();
+    calibrationStartedAt = performance.now();
+    ui.calibrationTimer.textContent = "00:00.0";
+    ui.calibrationButton.textContent = "Dừng & áp dụng";
+    ui.calibrationButton.classList.add("is-measuring");
+    ui.calibrationButton.setAttribute("aria-pressed", "true");
+    ui.calibrationStatus.textContent = "Đang đo · đọc đoạn mẫu thành tiếng với nhịp tự nhiên.";
+    updateCalibrationTimer();
+    calibrationInterval = window.setInterval(updateCalibrationTimer, 100);
   }
 
   function totalDuration() {
@@ -718,6 +798,7 @@
     input.addEventListener("input", renderPrompt);
   });
   ui.scrollPlay.addEventListener("click", toggleScroll);
+  ui.calibrationButton.addEventListener("click", toggleCalibration);
   ui.scrollFromCursor.addEventListener("click", startScrollFromCursor);
   ["click", "keyup", "select", "input"].forEach(function (eventName) {
     ui.scriptInput.addEventListener(eventName, updateCursorPosition);
