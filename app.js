@@ -45,6 +45,7 @@
   var scrollRunning = false;
   var scrollFrame = null;
   var lastScrollTick = 0;
+  var scrollPosition = 0;
   var toastTimer = null;
   var exportRunning = false;
   var exportFrame = null;
@@ -736,6 +737,7 @@
       destination = max * position / Math.max(1, text.length);
     }
     ui.promptScroll.scrollTop = Math.max(0, Math.min(max, destination));
+    scrollPosition = ui.promptScroll.scrollTop;
   }
 
   function syncScrollButton() {
@@ -763,6 +765,7 @@
       }
       ui.promptScroll.scrollTop = 0;
     }
+    scrollPosition = ui.promptScroll.scrollTop;
     scrollRunning = true;
     syncScrollButton();
     lastScrollTick = 0;
@@ -829,7 +832,7 @@
 
   function stepScroll(now) {
     if (!scrollRunning) return;
-    if (lastScrollTick) ui.promptScroll.scrollTop += (now - lastScrollTick) * (Number(ui.speed.value) / 1000);
+    if (lastScrollTick) scrollPosition += (now - lastScrollTick) * (Number(ui.speed.value) / 1000);
     lastScrollTick = now;
     var max = ui.promptScroll.scrollHeight - ui.promptScroll.clientHeight;
     if (max <= 1) {
@@ -837,11 +840,14 @@
       syncScrollButton();
       return;
     }
-    if (max > 0 && ui.promptScroll.scrollTop >= max) {
+    if (max > 0 && scrollPosition >= max) {
+      scrollPosition = max;
+      ui.promptScroll.scrollTop = max;
       scrollRunning = false;
       syncScrollButton();
       return;
     }
+    ui.promptScroll.scrollTop = scrollPosition;
     scrollFrame = requestAnimationFrame(stepScroll);
   }
 
@@ -909,8 +915,10 @@
     scrollRunning = false;
     if (scrollFrame) cancelAnimationFrame(scrollFrame);
     ui.promptScroll.scrollTop = 0;
+    scrollPosition = 0;
     syncScrollButton();
   });
+  ui.promptScroll.addEventListener("scroll", function () { scrollPosition = ui.promptScroll.scrollTop; });
   ui.recordButton.addEventListener("click", toggleRecording);
   ui.combinedButton.addEventListener("click", toggleCombined);
   ui.exportButton.addEventListener("click", exportTimeline);
