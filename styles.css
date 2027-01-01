@@ -542,3 +542,22 @@ body[data-theme="peach"] .tiny-button.text-play { border-color: #a85f4b; backgro
   .small-note { width: min(100%, 560px); margin-inline: auto; }
   .control-panel { position: static; width: min(100%, 720px); margin: 0; }
 }
+
+@media (min-width: 1024px) {
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(230px, .76fr) minmax(390px, 1.2fr) minmax(230px, .76fr);
+    align-items: start;
+    gap: 16px;
+  }
+  .studio { grid-column: 2; grid-row: 1; width: 100%; }
+  .control-panel { width: 100%; margin: 0; padding-inline: 16px; position: sticky; top: 22px; }
+  .control-panel-left { grid-column: 1; grid-row: 1; }
+  .control-panel-right { grid-column: 3; grid-row: 1; }
+  .panel-heading h2 { font-size: 16px; }
+  .studio-heading { gap: 12px; }
+  .studio-heading h1 { font-size: clamp(26px, 2.2vw, 34px); letter-spacing: -1.4px; }
+  .control-panel .tuning-grid { grid-template-columns: 1fr; gap: 8px; }
+  .control-panel .theme-control { gap: 7px; padding-inline: 8px; }
+  .control-panel .theme-control select { min-width: 108px; }
+}

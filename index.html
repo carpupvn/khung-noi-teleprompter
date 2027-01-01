@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f3f3ee">
   <meta name="description" content="Teleprompter quay video, căn lại tư thế và ghép các lượt quay ngay trên thiết bị.">
   <title>Khung nói — Teleprompter</title>
-  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="styles.css?v=5">
 </head>
 <body data-theme="sage">
   <div class="app-shell">
@@ -56,8 +56,8 @@
         </section>
         <div class="small-note"><span class="note-symbol">✳</span><p><strong>Quay lại đoạn chưa ưng?</strong> Dừng video, chọn đúng thời điểm, chỉnh tư thế theo hình mờ rồi quay tiếp. Những giây phía sau điểm chọn sẽ được thay bằng lượt quay mới.</p></div>
       </section>
-      <aside class="control-panel">
-        <div class="panel-heading"><div><p class="eyebrow">BẢNG ĐIỀU KHIỂN</p><h2>Lời thoại & hiển thị</h2></div><span class="panel-spark">✳</span></div>
+      <aside class="control-panel control-panel-left">
+        <div class="panel-heading"><div><p class="eyebrow">BẢNG ĐIỀU KHIỂN</p><h2>Lời thoại & chạy chữ</h2></div><span class="panel-spark">✳</span></div>
         <section class="script-section">
           <div class="section-label-row"><label class="section-label" for="scriptInput">Lời thoại</label><span class="autosave"><i></i> Tự lưu trên máy</span></div>
           <textarea id="scriptInput" spellcheck="false" placeholder="Dán hoặc viết lời thoại tại đây…">Chào bạn, cảm ơn bạn đã dành thời gian xem video này.
@@ -79,6 +79,9 @@ Khi sẵn sàng, mình bắt đầu thôi!</textarea>
         <section class="tuning-section"><div class="tuning-row"><div class="tuning-copy"><label for="textSize">Cỡ chữ</label><span>Dễ đọc khi nhìn gần ống kính</span></div><output id="textSizeOutput">22 px</output></div><input id="textSize" type="range" min="16" max="42" value="22"></section>
         <section class="tuning-section"><div class="tuning-row"><div class="tuning-copy"><label for="textWidth">Độ rộng vùng chữ</label><span>Vùng hẹp giúp mắt ít đảo ngang</span></div><output id="textWidthOutput">68%</output></div><input id="textWidth" type="range" min="42" max="92" value="68"></section>
         <label class="theme-control placement-control" for="promptPosition"><span>Vị trí lời thoại</span><select id="promptPosition" aria-label="Vị trí lời thoại"><option value="above">Phía trên video</option><option value="middle">Giữa video</option><option value="below">Phía dưới video</option></select></label>
+      </aside>
+      <aside class="control-panel control-panel-right">
+        <div class="panel-heading"><div><p class="eyebrow">BẢNG ĐIỀU KHIỂN</p><h2>Khung hình & hiển thị</h2></div><span class="panel-spark">✳</span></div>
         <section class="tuning-section">
           <div class="tuning-row"><div class="tuning-copy"><label for="textOpacity">Độ trong của chữ</label><span>Giảm độ đậm khi cần</span></div><output id="textOpacityOutput">100%</output></div>
           <input id="textOpacity" type="range" min="35" max="100" value="100">
