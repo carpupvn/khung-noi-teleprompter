@@ -68,6 +68,9 @@
     max: { maxLong: 0, fps: 30, recBps: 6500000, expBps: 7500000, outLong: 1920 }
   };
   var cameraSensorInfo = null;
+  var lastViewportW = 0;
+  var lastViewportH = 0;
+  var stablePhoneMaxHeight = 0;
   var prefsSaveTimer = null;
   var cachedMaxScroll = 0;
   var lastRecordClockText = "";
@@ -593,7 +596,20 @@
     var ratio = getEffectiveRatio();
     var parentWidth = (ui.viewfinder.parentElement && ui.viewfinder.parentElement.clientWidth) || 400;
     var isPhoneLayout = window.matchMedia && window.matchMedia("(max-width: 760px)").matches;
-    var maxHeight = Math.min(window.innerHeight * (isPhoneLayout ? 0.52 : 0.56), isPhoneLayout ? 540 : 680);
+    var currentW = window.innerWidth || parentWidth;
+    var currentH = window.innerHeight || 800;
+    // On mobile, keep maxHeight stable during vertical scroll / URL-bar bounce / Control Center
+    var orientationChanged = Math.abs(currentW - lastViewportW) > 60;
+    if (!isPhoneLayout) {
+      stablePhoneMaxHeight = 0;
+    } else if (!stablePhoneMaxHeight || orientationChanged || Math.abs(currentH - lastViewportH) > 160) {
+      stablePhoneMaxHeight = Math.max(260, Math.min(currentH * 0.52, 540));
+    }
+    lastViewportW = currentW;
+    lastViewportH = currentH;
+    var maxHeight = isPhoneLayout
+      ? stablePhoneMaxHeight
+      : Math.min(currentH * 0.56, 680);
     var maxWidth = Math.min(parentWidth, ratio >= 1 ? 680 : 460);
     var width = Math.max(120, Math.floor(Math.min(maxWidth, maxHeight * ratio)));
     var height = Math.max(120, Math.round(width / ratio));
@@ -613,6 +629,45 @@
     updatePromptSpacing();
     refreshMaxScroll();
     updateReadEstimate();
+  }
+
+  function recoverCameraLayer() {
+    if (!cameraStream) return;
+    var tracks = cameraStream.getVideoTracks ? cameraStream.getVideoTracks() : [];
+    var liveTrack = null;
+    for (var i = 0; i < tracks.length; i += 1) {
+      if (tracks[i].readyState === "live") {
+        liveTrack = tracks[i];
+        break;
+      }
+    }
+    if (!liveTrack) {
+      cameraStream = null;
+      cameraSensorInfo = null;
+      ui.camera.srcObject = null;
+      ui.camera._lastLayoutKey = "";
+      setCameraPreview(false);
+      updateCameraCropMeta();
+      showToast("Camera tạm dừng khi thoát app. Bấm Bật camera để tiếp tục.", 4200);
+      return;
+    }
+    // Kick iOS WebKit compositor out of any squished video texture after scroll/background resume
+    ui.camera._lastLayoutKey = "";
+    ui.camera.style.transform = "none";
+    ui.camera.style.width = "100%";
+    ui.camera.style.height = "100%";
+    ui.camera.style.objectFit = currentFitMode();
+    if (ui.camera.paused && !exportRunning) {
+      try {
+        var playPromise = ui.camera.play();
+        if (playPromise && typeof playPromise.catch === "function") playPromise.catch(function () {});
+      } catch (error) {}
+    }
+    requestAnimationFrame(function () {
+      ui.camera._lastLayoutKey = "";
+      resizeStage();
+      applyLiveCameraLayout();
+    });
   }
 
   function renderPrompt(options) {
@@ -2181,10 +2236,32 @@
       renderPrompt();
     });
   }
-  window.addEventListener("resize", resizeStage);
+  var resizeTimer = null;
+  window.addEventListener("resize", function () {
+    var isPhoneLayout = window.matchMedia && window.matchMedia("(max-width: 760px)").matches;
+    var curW = window.innerWidth || 0;
+    var curH = window.innerHeight || 0;
+    // Ignore tiny mobile vertical jitter caused by scrolling / toolbar hide-show
+    if (isPhoneLayout && Math.abs(curW - lastViewportW) < 4 && Math.abs(curH - lastViewportH) < 160) {
+      return;
+    }
+    window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(resizeStage, 80);
+  });
   window.addEventListener("orientationchange", function () {
+    stablePhoneMaxHeight = 0;
+    ui.camera._lastLayoutKey = "";
     window.setTimeout(resizeStage, 120);
-    window.setTimeout(resizeStage, 350);
+    window.setTimeout(recoverCameraLayer, 360);
+  });
+  window.addEventListener("pageshow", function () {
+    if (cameraStream) {
+      window.setTimeout(recoverCameraLayer, 120);
+    }
+  });
+  ui.camera.addEventListener("playing", function () {
+    ui.camera._lastLayoutKey = "";
+    resizeStage();
   });
   if (typeof ResizeObserver === "function" && ui.viewfinder) {
     var stageObserver = new ResizeObserver(function () {
@@ -2224,8 +2301,12 @@
       if (scrollRunning) toggleScroll();
       if (replayRunning) stopReplay({ showGhost: true });
       syncWakeLock();
-    } else if (shouldKeepScreenAwake()) {
-      syncWakeLock();
+    } else {
+      if (shouldKeepScreenAwake()) syncWakeLock();
+      if (cameraStream) {
+        window.setTimeout(recoverCameraLayer, 120);
+        window.setTimeout(recoverCameraLayer, 420);
+      }
     }
   });
 
