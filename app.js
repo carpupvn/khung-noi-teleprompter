@@ -62,10 +62,12 @@
   var PREFS_VERSION = 2;
   var THEME_COLORS = { sage: "#f3f3ee", night: "#151a20", peach: "#fbf2ec" };
   var QUALITY_PRESETS = {
-    cool: { landW: 960, landH: 540, portW: 540, portH: 960, fps: 24, recBps: 2000000, expBps: 3000000, outLong: 960, outShort: 540 },
-    balanced: { landW: 1280, landH: 720, portW: 720, portH: 1280, fps: 30, recBps: 3200000, expBps: 4200000, outLong: 1280, outShort: 720 },
-    high: { landW: 1920, landH: 1080, portW: 1080, portH: 1920, fps: 30, recBps: 5000000, expBps: 6000000, outLong: 1280, outShort: 720 }
+    cool: { maxLong: 960, fps: 24, recBps: 2200000, expBps: 3000000, outLong: 960 },
+    balanced: { maxLong: 1280, fps: 30, recBps: 3500000, expBps: 4500000, outLong: 1280 },
+    high: { maxLong: 1920, fps: 30, recBps: 5500000, expBps: 6500000, outLong: 1920 },
+    max: { maxLong: 0, fps: 30, recBps: 6500000, expBps: 7500000, outLong: 1920 }
   };
+  var cameraSensorInfo = null;
   var prefsSaveTimer = null;
   var cachedMaxScroll = 0;
   var lastRecordClockText = "";
@@ -399,9 +401,12 @@
     if (ui.camera && ui.camera.videoWidth > 0 && ui.camera.videoHeight > 0) {
       return ui.camera.videoWidth / ui.camera.videoHeight;
     }
+    if (cameraSensorInfo && cameraSensorInfo.ratio > 0) {
+      return cameraSensorInfo.ratio;
+    }
     if (clips.length && clips[0].targetRatio) return clips[0].targetRatio;
     var isPortrait = window.matchMedia && window.matchMedia("(orientation: portrait)").matches && window.innerWidth <= 900;
-    return isPortrait ? 9 / 16 : 16 / 9;
+    return isPortrait ? 3 / 4 : 4 / 3;
   }
 
   function getEffectiveRatio() {
@@ -553,12 +558,20 @@
       if (ui.cropPanGroup) ui.cropPanGroup.hidden = !canShowPan;
       if (ui.cameraCropMeta && ui.cameraCropInfo) {
         ui.cameraCropMeta.hidden = !cameraStream;
-        var parts = [sourceW + "×" + sourceH];
+        var ratioLabel = describeRatio(sourceW / sourceH);
+        var parts = [sourceW + "×" + sourceH + " (" + ratioLabel + ")"];
         if (!hasCropX && !hasCropY) {
-          parts.push(mode === "native" ? "tỉ lệ gốc (0% crop)" : "thấy trọn hình");
+          parts.push(mode === "native" ? "0% crop" : "trọn hình");
         } else {
           if (hasCropX) parts.push("cắt " + rect.cropX + "% ngang");
           if (hasCropY) parts.push("cắt " + rect.cropY + "% dọc");
+        }
+        if (cameraSensorInfo && cameraSensorInfo.maxW && cameraSensorInfo.maxH) {
+          var maxLong = Math.max(cameraSensorInfo.maxW, cameraSensorInfo.maxH);
+          var curLong = Math.max(sourceW, sourceH);
+          if (maxLong > curLong + 16) {
+            parts.push("max " + cameraSensorInfo.maxW + "×" + cameraSensorInfo.maxH);
+          }
         }
         ui.cameraCropInfo.textContent = parts.join(" · ");
       }
@@ -660,10 +673,128 @@
       cameraStream.getTracks().forEach(function (track) { track.stop(); });
       cameraStream = null;
     }
+    cameraSensorInfo = null;
     ui.camera.srcObject = null;
     setCameraPreview(false);
     updateCameraCropMeta();
     showToast("Đã tắt camera để tiết kiệm pin và giảm nóng máy.", 2600);
+  }
+
+  function extractSensorMetrics(track) {
+    var settings = (track && typeof track.getSettings === "function") ? track.getSettings() : {};
+    var cap = (track && typeof track.getCapabilities === "function") ? (track.getCapabilities() || {}) : {};
+    var setW = Number(settings.width) || 0;
+    var setH = Number(settings.height) || 0;
+    var capMaxW = (cap.width && isFinite(Number(cap.width.max))) ? Math.floor(Number(cap.width.max)) : 0;
+    var capMaxH = (cap.height && isFinite(Number(cap.height.max))) ? Math.floor(Number(cap.height.max)) : 0;
+    // Ignore bogus/placeholder capability bounds from some drivers
+    var validCap = capMaxW >= 320 && capMaxH >= 240 && capMaxW <= 12000 && capMaxH <= 12000;
+
+    var isPortraitStream = false;
+    if (setW > 0 && setH > 0) {
+      isPortraitStream = setH > setW;
+    } else if (window.matchMedia && window.matchMedia("(orientation: portrait)").matches && window.innerWidth <= 900) {
+      isPortraitStream = true;
+    }
+
+    var rawMaxLong = 0;
+    var rawMaxShort = 0;
+    if (validCap) {
+      rawMaxLong = Math.max(capMaxW, capMaxH);
+      rawMaxShort = Math.min(capMaxW, capMaxH);
+    } else if (setW > 0 && setH > 0) {
+      rawMaxLong = Math.max(setW, setH);
+      rawMaxShort = Math.min(setW, setH);
+    }
+
+    var maxW = isPortraitStream ? rawMaxShort : rawMaxLong;
+    var maxH = isPortraitStream ? rawMaxLong : rawMaxShort;
+    var ratio = (maxW > 0 && maxH > 0)
+      ? (maxW / maxH)
+      : (setW > 0 && setH > 0 ? setW / setH : (isPortraitStream ? 3 / 4 : 4 / 3));
+
+    return {
+      maxW: maxW,
+      maxH: maxH,
+      rawMaxLong: rawMaxLong,
+      rawMaxShort: rawMaxShort,
+      ratio: ratio,
+      isPortrait: isPortraitStream,
+      hasCapSize: validCap,
+      cap: cap,
+      settings: settings
+    };
+  }
+
+  function computeTargetCameraSize(info, preset) {
+    if (!info || !info.rawMaxLong || !info.rawMaxShort) return null;
+    var useMax = !preset.maxLong || preset.maxLong <= 0;
+    var targetLong = useMax ? info.rawMaxLong : Math.min(info.rawMaxLong, preset.maxLong);
+    // Keep exact native sensor aspect ratio (e.g. 4:3 or 3:4), never force 16:9
+    var scale = targetLong / info.rawMaxLong;
+    var targetShort = Math.max(2, Math.round((info.rawMaxShort * scale) / 2) * 2);
+    targetLong = Math.max(2, Math.round(targetLong / 2) * 2);
+    var width = info.isPortrait ? targetShort : targetLong;
+    var height = info.isPortrait ? targetLong : targetShort;
+    return {
+      width: width,
+      height: height,
+      aspectRatio: width / height
+    };
+  }
+
+  async function applyNativeSensorConstraints(track, preset) {
+    if (!track) return null;
+    var info = extractSensorMetrics(track);
+    cameraSensorInfo = info;
+
+    // Reset hardware zoom to widest non-distorted view if the camera exposes zoom capability
+    if (info.cap && info.cap.zoom && typeof info.cap.zoom.min === "number" && typeof track.applyConstraints === "function") {
+      var zMin = info.cap.zoom.min;
+      var zMax = typeof info.cap.zoom.max === "number" ? info.cap.zoom.max : zMin;
+      var curZ = typeof info.settings.zoom === "number" ? info.settings.zoom : null;
+      var targetZ = (zMin <= 1 && zMax >= 1) ? 1 : zMin;
+      if (curZ !== null && curZ > targetZ + 0.01) {
+        try {
+          await track.applyConstraints({ advanced: [{ zoom: targetZ }] });
+        } catch (error) {}
+      }
+    }
+
+    var target = computeTargetCameraSize(info, preset);
+    if (target && info.hasCapSize && typeof track.applyConstraints === "function") {
+      var fpsConstraint = { ideal: preset.fps, max: preset.fps };
+      var applied = false;
+      try {
+        await track.applyConstraints({
+          width: { ideal: target.width },
+          height: { ideal: target.height },
+          aspectRatio: { ideal: target.aspectRatio },
+          frameRate: fpsConstraint
+        });
+        applied = true;
+      } catch (error) {}
+      if (!applied) {
+        try {
+          await track.applyConstraints({
+            width: { ideal: target.width },
+            height: { ideal: target.height },
+            frameRate: { ideal: preset.fps }
+          });
+        } catch (error) {}
+      }
+      // Refresh sensor metrics after constraint negotiation
+      var updated = extractSensorMetrics(track);
+      updated.maxW = info.maxW;
+      updated.maxH = info.maxH;
+      updated.rawMaxLong = info.rawMaxLong;
+      updated.rawMaxShort = info.rawMaxShort;
+      if (updated.settings.width > 0 && updated.settings.height > 0) {
+        updated.ratio = updated.settings.width / updated.settings.height;
+      }
+      cameraSensorInfo = updated;
+    }
+    return cameraSensorInfo;
   }
 
   async function enableCamera() {
@@ -673,33 +804,48 @@
     }
     try {
       if (cameraStream) cameraStream.getTracks().forEach(function (track) { track.stop(); });
-      var isPortraitDevice = window.matchMedia && window.matchMedia("(orientation: portrait)").matches && window.innerWidth <= 900;
+      cameraSensorInfo = null;
       var q = getQualityPreset();
+      // Step 1: Request camera WITHOUT forcing 16:9 width/height/aspectRatio so the sensor opens natively
       cameraStream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: facingMode },
-          width: { ideal: isPortraitDevice ? q.portW : q.landW },
-          height: { ideal: isPortraitDevice ? q.portH : q.landH },
           frameRate: { ideal: q.fps, max: q.fps }
         },
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
       });
       var activeStream = cameraStream;
-      activeStream.getVideoTracks().forEach(function (track) {
+      var videoTracks = activeStream.getVideoTracks();
+      videoTracks.forEach(function (track) {
         track.addEventListener("ended", function () {
           if (cameraStream !== activeStream) return;
           cameraStream = null;
+          cameraSensorInfo = null;
           ui.camera.srcObject = null;
           setCameraPreview(false);
           updateCameraCropMeta();
           showToast("Camera đã bị ngắt kết nối. Bấm Bật camera để tiếp tục.", 4000);
         });
       });
+
+      // Step 2: Inspect real sensor capabilities and negotiate largest uncropped size at native ratio
+      if (videoTracks.length) {
+        await applyNativeSensorConstraints(videoTracks[0], q);
+      }
+
+      if (cameraStream !== activeStream) return;
       ui.camera.srcObject = activeStream;
       await ui.camera.play();
       setCameraPreview(true);
       resizeStage();
-      showToast(facingMode === "user" ? "Camera trước đã sẵn sàng." : "Camera sau đã sẵn sàng.");
+      // Re-sync once mobile drivers finish reporting post-constraint videoWidth/videoHeight
+      window.setTimeout(function () {
+        if (cameraStream === activeStream) resizeStage();
+      }, 260);
+      var dimText = (ui.camera.videoWidth > 0 && ui.camera.videoHeight > 0)
+        ? (" · " + ui.camera.videoWidth + "×" + ui.camera.videoHeight + " (" + describeRatio(ui.camera.videoWidth / ui.camera.videoHeight) + ")")
+        : "";
+      showToast((facingMode === "user" ? "Camera trước sẵn sàng" : "Camera sau sẵn sàng") + dimText + ".");
     } catch (error) {
       setCameraPreview(false);
       var message = error && error.name === "NotAllowedError"
@@ -1349,13 +1495,20 @@
   function outputSize() {
     var ratio = getEffectiveRatio();
     var q = getQualityPreset();
-    if (ratio >= 1.2) {
-      var maxW = ratio >= 1.55 ? q.outLong : Math.min(q.outLong, 960);
-      return { width: maxW, height: Math.max(2, Math.round((maxW / ratio) / 2) * 2) };
+    var maxEdge = q.outLong || 1280;
+    var width;
+    var height;
+    if (ratio >= 1) {
+      width = maxEdge;
+      height = width / ratio;
+    } else {
+      height = maxEdge;
+      width = height * ratio;
     }
-    var width = q.outShort;
-    if (ui.format.value === "4:5") width = Math.min(q.outLong, Math.round(q.outShort * 1.2));
-    return { width: width, height: Math.max(2, Math.round((width / ratio) / 2) * 2) };
+    return {
+      width: Math.max(2, Math.round(width / 2) * 2),
+      height: Math.max(2, Math.round(height / 2) * 2)
+    };
   }
 
   function getExportMime() {
