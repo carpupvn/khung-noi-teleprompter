@@ -456,17 +456,14 @@
     var px = Math.max(-1, Math.min(1, Number(panX) || 0));
     var py = Math.max(-1, Math.min(1, Number(panY) || 0));
     var z = Math.max(1, Number(zoom) || 1);
-    var isNativeFull = false;
-    if (sourceW > 0 && sourceH > 0 && containerW > 0 && containerH > 0) {
-      var ratioDiff = Math.abs(Math.log((sourceW / sourceH) / (containerW / containerH)));
-      isNativeFull = z <= 1.001 && Math.abs(px) < 0.001 && Math.abs(py) < 0.001 && ratioDiff < 0.02;
-    }
+    var isSimple = z <= 1.001 && Math.abs(px) < 0.001 && Math.abs(py) < 0.001;
     var key;
-    if (isNativeFull) {
-      key = "full|" + (mirrored ? 1 : 0);
+    if (isSimple) {
+      // Never use object-fit: fill — contain/cover guarantees zero aspect distortion on any rotation or resize
+      key = "simple|" + mode + "|" + (mirrored ? 1 : 0);
       if (video._lastLayoutKey === key) return;
       video._lastLayoutKey = key;
-      video.style.objectFit = "fill";
+      video.style.objectFit = mode;
       video.style.left = "0";
       video.style.top = "0";
       video.style.right = "0";
@@ -480,10 +477,11 @@
       var ty = rect.y.toFixed(1) + "px";
       var wpx = rect.width.toFixed(1) + "px";
       var hpx = rect.height.toFixed(1) + "px";
-      key = lx + "|" + ty + "|" + wpx + "|" + hpx + "|" + (mirrored ? 1 : 0);
+      key = "rect|" + containerW + "x" + containerH + "|" + sourceW + "x" + sourceH + "|" + lx + "|" + ty + "|" + wpx + "|" + hpx + "|" + (mirrored ? 1 : 0);
       if (video._lastLayoutKey === key) return;
       video._lastLayoutKey = key;
-      video.style.objectFit = "fill";
+      // Keep object-fit: contain even on exact pixel rects so transient dimension swaps never squish the video
+      video.style.objectFit = "contain";
       video.style.left = lx;
       video.style.top = ty;
       video.style.right = "auto";
@@ -593,14 +591,15 @@
   function resizeStage() {
     var mode = currentCropMode();
     var ratio = getEffectiveRatio();
-    var parentWidth = ui.viewfinder.parentElement.clientWidth || 400;
+    var parentWidth = (ui.viewfinder.parentElement && ui.viewfinder.parentElement.clientWidth) || 400;
     var isPhoneLayout = window.matchMedia && window.matchMedia("(max-width: 760px)").matches;
     var maxHeight = Math.min(window.innerHeight * (isPhoneLayout ? 0.52 : 0.56), isPhoneLayout ? 540 : 680);
     var maxWidth = Math.min(parentWidth, ratio >= 1 ? 680 : 460);
-    var width = Math.min(maxWidth, maxHeight * ratio);
-    var height = width / ratio;
-    ui.viewfinder.style.width = Math.floor(width) + "px";
-    ui.viewfinder.style.height = Math.floor(height) + "px";
+    var width = Math.max(120, Math.floor(Math.min(maxWidth, maxHeight * ratio)));
+    var height = Math.max(120, Math.round(width / ratio));
+    ui.viewfinder.style.width = width + "px";
+    ui.viewfinder.style.height = height + "px";
+    ui.viewfinder.style.aspectRatio = "auto";
     ui.viewfinder.style.setProperty("--stage-ratio", ratio);
     ui.ratioPill.textContent = mode === "native" ? ("Gốc " + describeRatio(ratio)) : ui.format.value;
     applyLiveCameraLayout();
@@ -834,6 +833,7 @@
       }
 
       if (cameraStream !== activeStream) return;
+      ui.camera._lastLayoutKey = "";
       ui.camera.srcObject = activeStream;
       await ui.camera.play();
       setCameraPreview(true);
@@ -1053,6 +1053,7 @@
     if (!video) return;
     try { video.pause(); } catch (error) {}
     video.onended = null;
+    video._lastLayoutKey = "";
     video.hidden = true;
     video.style.opacity = "0";
     video.style.zIndex = "2";
@@ -1270,6 +1271,7 @@
       stopReplay({ showGhost: true });
       return;
     }
+    applyClipTransform(activeEl, activeClip);
     var nowMs = performance.now();
     var duration = totalDuration();
     var current = Math.max(activeClip.start, activeEl.currentTime || activeClip.start);
@@ -2180,6 +2182,34 @@
     });
   }
   window.addEventListener("resize", resizeStage);
+  window.addEventListener("orientationchange", function () {
+    window.setTimeout(resizeStage, 120);
+    window.setTimeout(resizeStage, 350);
+  });
+  if (typeof ResizeObserver === "function" && ui.viewfinder) {
+    var stageObserver = new ResizeObserver(function () {
+      applyLiveCameraLayout();
+      if (replayRunning && replayActiveEl && clips[replayClipIndex]) {
+        applyClipTransform(replayActiveEl, clips[replayClipIndex]);
+      }
+      if (replayRunning && replayStandbyEl && clips[replayPreloadedIndex]) {
+        applyClipTransform(replayStandbyEl, clips[replayPreloadedIndex]);
+      }
+    });
+    stageObserver.observe(ui.viewfinder);
+  }
+  ui.replayVideo.addEventListener("loadedmetadata", function () {
+    if (replayRunning && replayActiveEl === ui.replayVideo && clips[replayClipIndex]) {
+      applyClipTransform(ui.replayVideo, clips[replayClipIndex]);
+    }
+  });
+  if (ui.replayVideoAlt) {
+    ui.replayVideoAlt.addEventListener("loadedmetadata", function () {
+      if (replayRunning && replayActiveEl === ui.replayVideoAlt && clips[replayClipIndex]) {
+        applyClipTransform(ui.replayVideoAlt, clips[replayClipIndex]);
+      }
+    });
+  }
   window.addEventListener("pagehide", writePreferencesNow);
   window.addEventListener("beforeunload", function (event) {
     writePreferencesNow();
