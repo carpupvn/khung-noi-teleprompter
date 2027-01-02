@@ -3,10 +3,19 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#f3f3ee">
+  <meta name="theme-color" id="themeColorMeta" content="#f3f3ee">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Khung nói">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="description" content="Teleprompter quay video, căn lại tư thế và ghép các lượt quay ngay trên thiết bị.">
   <title>Khung nói — Teleprompter</title>
-  <link rel="stylesheet" href="styles.css?v=14">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css?v=17">
 </head>
 <body data-theme="sage">
   <div class="app-shell">
@@ -16,15 +25,20 @@
         <span class="brand-name">khung nói</span>
       </a>
       <div class="topbar-center"><span class="live-dot"></span><span>Góc quay của bạn</span></div>
-      <button class="icon-button flip-button" id="flipCamera" type="button" title="Đổi camera" aria-label="Đổi camera">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v10H4z"/><circle cx="12" cy="13" r="3.2"/><path d="M8 3 5 5.5 8 8M16 21l3-2.5L16 16"/></svg>
-      </button>
+      <div class="topbar-actions">
+        <button class="icon-button" id="stopCameraButton" type="button" title="Tắt camera (giảm nóng máy)" aria-label="Tắt camera" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 6H15l1.5 2H20a1 1 0 0 1 1 1v7.3M20.5 18.5A1 1 0 0 1 20 19H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h2.5"/><path d="M9.8 10.5a3 3 0 0 0 4 4"/></svg>
+        </button>
+        <button class="icon-button flip-button" id="flipCamera" type="button" title="Đổi camera" aria-label="Đổi camera">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.5-2h7L17 8h3v10H4z"/><circle cx="12" cy="13" r="3.2"/><path d="M8 3 5 5.5 8 8M16 21l3-2.5L16 16"/></svg>
+        </button>
+      </div>
     </header>
     <main class="layout">
       <section class="studio">
         <div class="studio-heading">
           <div><p class="eyebrow">PHÒNG QUAY CÁ NHÂN</p><h1>Nói tự nhiên.<br><em>Nhìn thẳng ống kính.</em></h1></div>
-          <div class="format-control"><label for="format">Khung hình</label><select id="format" aria-label="Tỉ lệ khung hình"><option value="9:16">Dọc · 9:16</option><option value="4:5">Bài đăng · 4:5</option><option value="1:1">Vuông · 1:1</option><option value="16:9">Ngang · 16:9</option></select></div>
+          <div class="format-control"><label for="format">Khung hình</label><select id="format" aria-label="Tỉ lệ khung hình"><option value="native">Gốc camera (không crop)</option><option value="9:16">Dọc · 9:16</option><option value="4:5">Bài đăng · 4:5</option><option value="1:1">Vuông · 1:1</option><option value="16:9">Ngang · 16:9</option></select></div>
         </div>
         <div class="record-row" role="group" aria-label="Điều khiển ghi hình và lời thoại">
           <button class="record-button" id="recordButton" type="button" disabled><span class="record-icon"><i></i></span><span id="recordText">Ghi hình</span></button>
@@ -46,7 +60,7 @@
             </div>
             <img class="ghost-frame" id="ghostFrame" alt="Khung hình mờ để căn tư thế" hidden>
             <div class="stage-shade"></div>
-            <div class="stage-topline"><span class="camera-status" id="cameraStatus"><i></i> CAMERA TẮT</span><span class="ratio-pill" id="ratioPill">9:16</span></div>
+            <div class="stage-topline"><span class="camera-status" id="cameraStatus"><i></i> CAMERA TẮT</span><span class="ratio-pill" id="ratioPill">Gốc</span></div>
             <div class="stage-bottomline"><span class="ghost-label" id="ghostLabel" hidden><i></i> KHUNG CĂN TƯ THẾ</span><span class="replay-label" id="replayLabel" hidden><i></i> ĐANG PHÁT LẠI</span><span class="stage-hint" id="stageHint">Đặt điện thoại ngang tầm mắt</span></div>
           </div>
           <div class="stage-foot"><span class="foot-tip"><span class="tip-icon">↗</span> Giữ mắt gần ống kính để khung hình tự nhiên hơn</span><span class="clip-count" id="clipCount">Chưa có lượt quay</span></div>
@@ -79,7 +93,7 @@
             </select>
           </label>
           <p class="transition-hint">Hòa tan hình &amp; làm mềm âm thanh giúp 2 lượt quay nối liền mạch, không bị khựng hay bụp tiếng.</p>
-          <div class="timeline-actions"><button id="goToEnd" class="text-button" type="button">Về cuối video</button><span class="ghost-explainer"><span></span> Khung mờ là hình mẫu căn lại</span></div>
+          <div class="timeline-actions"><div class="timeline-action-links"><button id="goToEnd" class="text-button" type="button">Về cuối video</button><button id="deleteLastClip" class="text-button danger-text-button" type="button">Xóa lượt cuối</button></div><span class="ghost-explainer"><span></span> Khung mờ là hình mẫu căn lại</span></div>
         </section>
         <div class="small-note"><span class="note-symbol">✳</span><p><strong>Quay lại đoạn chưa ưng?</strong> Dừng video, chọn đúng thời điểm, chỉnh tư thế theo hình mờ rồi quay tiếp. Những giây phía sau điểm chọn sẽ được thay bằng lượt quay mới.</p></div>
       </section>
@@ -121,14 +135,44 @@ Khi sẵn sàng, mình bắt đầu thôi!</textarea>
           <div class="tuning-row"><div class="tuning-copy"><label for="textOpacity">Độ trong của chữ</label><span>Giảm độ đậm khi cần</span></div><output id="textOpacityOutput">100%</output></div>
           <input id="textOpacity" type="range" min="35" max="100" value="100">
         </section>
+        <label class="theme-control crop-mode-control" for="cropMode">
+          <span>Cách lấy khung</span>
+          <select id="cropMode" aria-label="Cách lấy khung hình camera">
+            <option value="native">Không crop (giữ tỉ lệ camera)</option>
+            <option value="cover">Crop lấp kín khung</option>
+            <option value="contain">Vừa khung (có viền)</option>
+          </select>
+        </label>
+        <div class="camera-crop-meta" id="cameraCropMeta" hidden>
+          <span id="cameraCropInfo"></span>
+          <button id="matchCameraFormat" class="crop-match-button" type="button">Giữ gốc</button>
+        </div>
         <section class="tuning-section">
-          <div class="tuning-row"><div class="tuning-copy"><label for="cameraZoom">Phóng to hình ảnh</label><span>0% chỉ crop vừa tỉ lệ khung hình</span></div><output id="cameraZoomOutput">0%</output></div>
-          <input id="cameraZoom" type="range" min="0" max="60" value="0">
+          <div class="tuning-row"><div class="tuning-copy"><label for="cameraZoom">Thu phóng hình ảnh</label><span id="cameraZoomHint">0% = giữ nguyên khung camera, kéo lên để phóng gần</span></div><div class="tuning-output-group"><output id="cameraZoomOutput">0%</output><button id="resetCrop" class="crop-reset-button" type="button" hidden title="Đặt lại phóng to và vị trí cắt">Đặt lại</button></div></div>
+          <input id="cameraZoom" type="range" min="0" max="100" value="0">
         </section>
+        <div class="crop-pan-group" id="cropPanGroup" hidden>
+          <div class="tuning-section compact-tuning" id="cropPanXRow">
+            <div class="tuning-row"><div class="tuning-copy"><label for="cropPanX">Dịch vùng cắt ngang</label></div><output id="cropPanXOutput">Giữa</output></div>
+            <input id="cropPanX" type="range" min="-100" max="100" value="0">
+          </div>
+          <div class="tuning-section compact-tuning" id="cropPanYRow">
+            <div class="tuning-row"><div class="tuning-copy"><label for="cropPanY">Dịch vùng cắt dọc</label></div><output id="cropPanYOutput">Giữa</output></div>
+            <input id="cropPanY" type="range" min="-100" max="100" value="0">
+          </div>
+        </div>
         <div class="tuning-grid">
           <label class="color-control" for="textColor"><span>Màu chữ</span><span class="color-picker"><input id="textColor" type="color" value="#fffaf0"><i></i></span></label>
           <label class="color-control" id="panelOpacityControl" for="panelOpacity"><span>Nền chữ · giữa video</span><span class="color-picker opacity-picker"><input id="panelOpacity" type="range" min="0" max="90" value="48" aria-label="Độ mờ nền chữ"><output id="opacityOutput">48%</output></span></label>
         </div>
+        <label class="theme-control quality-control" for="videoQuality">
+          <span>Chất lượng &amp; pin</span>
+          <select id="videoQuality" aria-label="Chất lượng quay và mức tiêu thụ pin">
+            <option value="cool">Siêu mát · 540p · 24fps</option>
+            <option value="balanced" selected>Cân bằng · 720p · 30fps</option>
+            <option value="high">Sắc nét · 1080p · 30fps</option>
+          </select>
+        </label>
         <label class="theme-control" for="themeSelect"><span>Giao diện</span><select id="themeSelect" aria-label="Chọn giao diện"><option value="sage">Xanh dịu</option><option value="night">Ban đêm</option><option value="peach">Đào ấm</option></select></label>
         <div class="panel-divider"></div>
         <section class="howto"><div class="howto-icon">⌕</div><div><strong>Mẹo đọc tự nhiên</strong><p>Đặt khung chữ gần camera, để tốc độ vừa nhịp và đọc thành tiếng như đang trò chuyện.</p></div></section>
@@ -138,6 +182,6 @@ Khi sẵn sàng, mình bắt đầu thôi!</textarea>
     <footer class="footer"><span>KHUNG NÓI <i>·</i> Teleprompter cá nhân</span><span>Video và lời thoại được xử lý ngay trên thiết bị</span></footer>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=13"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>

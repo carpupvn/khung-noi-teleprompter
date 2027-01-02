@@ -16,12 +16,19 @@
     calibrationButton: $("calibrationButton"),
     calibrationTimer: $("calibrationTimer"), calibrationStatus: $("calibrationStatus"),
     textColor: $("textColor"), textOpacity: $("textOpacity"), textOpacityOutput: $("textOpacityOutput"),
-    cameraZoom: $("cameraZoom"), cameraZoomOutput: $("cameraZoomOutput"),
+    cameraZoom: $("cameraZoom"), cameraZoomOutput: $("cameraZoomOutput"), cameraZoomHint: $("cameraZoomHint"),
+    cropMode: $("cropMode"), cameraCropMeta: $("cameraCropMeta"), cameraCropInfo: $("cameraCropInfo"),
+    matchCameraFormat: $("matchCameraFormat"), resetCrop: $("resetCrop"),
+    cropPanGroup: $("cropPanGroup"), cropPanXRow: $("cropPanXRow"), cropPanYRow: $("cropPanYRow"),
+    cropPanX: $("cropPanX"), cropPanY: $("cropPanY"),
+    cropPanXOutput: $("cropPanXOutput"), cropPanYOutput: $("cropPanYOutput"),
     ghostOpacity: $("ghostOpacity"), ghostOpacityOutput: $("ghostOpacityOutput"),
     panelOpacity: $("panelOpacity"), panelOpacityControl: $("panelOpacityControl"),
     opacityOutput: $("opacityOutput"), themeSelect: $("themeSelect"),
     scrollPlay: $("scrollPlay"), scrollPlayText: $("scrollPlayText"),
     scrollFromCursor: $("scrollFromCursor"), scrollReset: $("scrollReset"), flipCamera: $("flipCamera"),
+    stopCameraButton: $("stopCameraButton"), videoQuality: $("videoQuality"),
+    themeColorMeta: $("themeColorMeta"), deleteLastClip: $("deleteLastClip"),
     cursorPosition: $("cursorPosition"),
     recordButton: $("recordButton"), recordText: $("recordText"), combinedButton: $("combinedButton"), combinedText: $("combinedText"), recordClock: $("recordClock"),
     recordCaption: $("recordCaption"), exportButton: $("exportButton"), clipCount: $("clipCount"),
@@ -52,12 +59,23 @@
   var scrollPosition = 0;
   var lastAppliedScrollTop = 0;
   var CALIBRATION_PACE_FACTOR = 0.72;
+  var PREFS_VERSION = 2;
+  var THEME_COLORS = { sage: "#f3f3ee", night: "#151a20", peach: "#fbf2ec" };
+  var QUALITY_PRESETS = {
+    cool: { landW: 960, landH: 540, portW: 540, portH: 960, fps: 24, recBps: 2000000, expBps: 3000000, outLong: 960, outShort: 540 },
+    balanced: { landW: 1280, landH: 720, portW: 720, portH: 1280, fps: 30, recBps: 3200000, expBps: 4200000, outLong: 1280, outShort: 720 },
+    high: { landW: 1920, landH: 1080, portW: 1080, portH: 1920, fps: 30, recBps: 5000000, expBps: 6000000, outLong: 1280, outShort: 720 }
+  };
+  var prefsSaveTimer = null;
+  var cachedMaxScroll = 0;
+  var lastRecordClockText = "";
+  var lastReplayClockText = "";
+  var lastReplaySliderUpdate = 0;
+  var wakeLockSentinel = null;
   var toastTimer = null;
   var exportRunning = false;
-  var exportFrame = null;
-  var currentExportVideo = null;
-  var currentExportMirrored = false;
-  var currentExportZoom = 1;
+  var exportDrawFrame = null;
+  var lastExportDrawAt = 0;
   var exportOutgoing = null;
   var exportIncoming = null;
   var exportTransitionStart = 0;
@@ -78,6 +96,80 @@
     quick: { video: 0.08, audio: 0.18 },
     cut: { video: 0.0, audio: 0.03 }
   };
+
+  function getQualityPreset() {
+    var key = ui.videoQuality ? ui.videoQuality.value : "balanced";
+    return QUALITY_PRESETS[key] || QUALITY_PRESETS.balanced;
+  }
+
+  function applyThemeColor(theme) {
+    if (ui.themeColorMeta && THEME_COLORS[theme]) {
+      ui.themeColorMeta.setAttribute("content", THEME_COLORS[theme]);
+    }
+  }
+
+  function shouldKeepScreenAwake() {
+    return !!recorder || scrollRunning || replayRunning || exportRunning;
+  }
+
+  async function syncWakeLock() {
+    if (!navigator.wakeLock || !navigator.wakeLock.request) return;
+    if (shouldKeepScreenAwake() && !document.hidden) {
+      if (wakeLockSentinel) return;
+      try {
+        wakeLockSentinel = await navigator.wakeLock.request("screen");
+        wakeLockSentinel.addEventListener("release", function () {
+          wakeLockSentinel = null;
+        });
+      } catch (error) {
+        wakeLockSentinel = null;
+      }
+    } else if (wakeLockSentinel) {
+      try { await wakeLockSentinel.release(); } catch (error) {}
+      wakeLockSentinel = null;
+    }
+  }
+
+  function writePreferencesNow() {
+    window.clearTimeout(prefsSaveTimer);
+    prefsSaveTimer = null;
+    try {
+      window.localStorage.setItem("khungnoi-script", ui.scriptInput.value || "");
+      window.localStorage.setItem("khungnoi-prefs", JSON.stringify({
+        prefsVersion: PREFS_VERSION,
+        speed: ui.speed.value, leadSpace: ui.leadSpace.value, textSize: ui.textSize.value, textWidth: ui.textWidth.value,
+        textColor: ui.textColor.value, textOpacity: ui.textOpacity.value,
+        cameraZoom: ui.cameraZoom.value, cropMode: currentCropMode(),
+        cropPanX: ui.cropPanX ? ui.cropPanX.value : "0",
+        cropPanY: ui.cropPanY ? ui.cropPanY.value : "0",
+        panelOpacity: ui.panelOpacity.value, ghostOpacity: ui.ghostOpacity.value,
+        format: ui.format.value, lastFixedFormat: lastFixedFormat,
+        videoQuality: ui.videoQuality ? ui.videoQuality.value : "balanced",
+        theme: ui.themeSelect.value, promptPosition: ui.promptPosition.value,
+        calibrationLanguage: ui.calibrationLanguage.value,
+        transitionStyle: ui.transitionStyle ? ui.transitionStyle.value : "smooth"
+      }));
+    } catch (error) {}
+  }
+
+  function scheduleSavePreferences() {
+    window.clearTimeout(prefsSaveTimer);
+    prefsSaveTimer = window.setTimeout(writePreferencesNow, 250);
+  }
+
+  function scheduleGainCurve(gainParam, curve, startTime, duration, fallbackTarget) {
+    var safeDur = Math.max(0.02, duration);
+    try {
+      gainParam.cancelScheduledValues(startTime);
+      gainParam.setValueCurveAtTime(curve, startTime, safeDur);
+    } catch (error) {
+      try {
+        gainParam.cancelScheduledValues(startTime);
+        gainParam.setValueAtTime(fallbackTarget === 1 ? 0 : 1, startTime);
+        gainParam.linearRampToValueAtTime(fallbackTarget, startTime + safeDur);
+      } catch (err) {}
+    }
+  }
 
   function getTransitionPreset() {
     var key = ui.transitionStyle ? ui.transitionStyle.value : "smooth";
@@ -111,6 +203,16 @@
     en: "Before recording a video, I take a moment to breathe and relax my shoulders. Then I look close to the camera lens, speak one idea at a time, and pause briefly between sentences. If I stumble, I can stop, keep my posture, and restart from the point I just finished. Viewers can follow more easily when the words have a natural rhythm. I do not need to rush or memorize every line; I only need to share the idea clearly. When I feel comfortable, I continue at a steady pace until the passage is complete."
   };
   var RATIO = { "9:16": 9 / 16, "4:5": 4 / 5, "1:1": 1, "16:9": 16 / 9 };
+  var lastFixedFormat = "9:16";
+  var KNOWN_RATIOS = [
+    { label: "9:16", value: 9 / 16 },
+    { label: "3:4", value: 3 / 4 },
+    { label: "4:5", value: 4 / 5 },
+    { label: "1:1", value: 1 },
+    { label: "4:3", value: 4 / 3 },
+    { label: "16:9", value: 16 / 9 },
+    { label: "21:9", value: 21 / 9 }
+  ];
 
   function renderCalibrationSample() {
     var language = ui.calibrationLanguage.value;
@@ -273,35 +375,254 @@
     }
   }
 
+  function currentCropMode() {
+    var val = ui.cropMode ? ui.cropMode.value : "native";
+    if (val === "cover" || val === "contain" || val === "native") return val;
+    return "native";
+  }
+
+  function currentFitMode() {
+    return currentCropMode() === "cover" ? "cover" : "contain";
+  }
+
+  function describeRatio(value) {
+    var r = Number(value) || 1;
+    for (var i = 0; i < KNOWN_RATIOS.length; i += 1) {
+      if (Math.abs(Math.log(r / KNOWN_RATIOS[i].value)) < 0.04) {
+        return KNOWN_RATIOS[i].label;
+      }
+    }
+    return (Math.round(r * 100) / 100) + ":1";
+  }
+
+  function getCameraNativeRatio() {
+    if (ui.camera && ui.camera.videoWidth > 0 && ui.camera.videoHeight > 0) {
+      return ui.camera.videoWidth / ui.camera.videoHeight;
+    }
+    if (clips.length && clips[0].targetRatio) return clips[0].targetRatio;
+    var isPortrait = window.matchMedia && window.matchMedia("(orientation: portrait)").matches && window.innerWidth <= 900;
+    return isPortrait ? 9 / 16 : 16 / 9;
+  }
+
+  function getEffectiveRatio() {
+    if (currentCropMode() === "native" || ui.format.value === "native") {
+      return getCameraNativeRatio();
+    }
+    return RATIO[ui.format.value] || ratioParts(ui.format.value);
+  }
+
+  function getPanValues() {
+    var px = ui.cropPanX ? (Number(ui.cropPanX.value) || 0) / 100 : 0;
+    var py = ui.cropPanY ? (Number(ui.cropPanY.value) || 0) / 100 : 0;
+    return {
+      x: Math.max(-1, Math.min(1, px)),
+      y: Math.max(-1, Math.min(1, py))
+    };
+  }
+
+  function computeFrameRect(sourceW, sourceH, width, height, zoom, fitMode, panX, panY) {
+    var z = Math.max(1, Number(zoom) || 1);
+    var mode = fitMode === "cover" ? "cover" : "contain";
+    var baseScale = mode === "contain"
+      ? Math.min(width / sourceW, height / sourceH)
+      : Math.max(width / sourceW, height / sourceH);
+    var scale = baseScale * z;
+    var drawW = sourceW * scale;
+    var drawH = sourceH * scale;
+    var overflowX = Math.max(0, drawW - width);
+    var overflowY = Math.max(0, drawH - height);
+    var px = Math.max(-1, Math.min(1, Number(panX) || 0));
+    var py = Math.max(-1, Math.min(1, Number(panY) || 0));
+    return {
+      x: (width - drawW) / 2 - (px * overflowX) / 2,
+      y: (height - drawH) / 2 - (py * overflowY) / 2,
+      width: drawW,
+      height: drawH,
+      overflowX: overflowX,
+      overflowY: overflowY,
+      cropX: Math.max(0, Math.round((1 - Math.min(1, width / drawW)) * 100)),
+      cropY: Math.max(0, Math.round((1 - Math.min(1, height / drawH)) * 100))
+    };
+  }
+
+  function applyVideoStyle(video, containerW, containerH, sourceW, sourceH, mirrored, zoom, fitMode, panX, panY) {
+    if (!video) return;
+    var mode = fitMode === "cover" ? "cover" : "contain";
+    var px = Math.max(-1, Math.min(1, Number(panX) || 0));
+    var py = Math.max(-1, Math.min(1, Number(panY) || 0));
+    var z = Math.max(1, Number(zoom) || 1);
+    var isNativeFull = false;
+    if (sourceW > 0 && sourceH > 0 && containerW > 0 && containerH > 0) {
+      var ratioDiff = Math.abs(Math.log((sourceW / sourceH) / (containerW / containerH)));
+      isNativeFull = z <= 1.001 && Math.abs(px) < 0.001 && Math.abs(py) < 0.001 && ratioDiff < 0.02;
+    }
+    var key;
+    if (isNativeFull) {
+      key = "full|" + (mirrored ? 1 : 0);
+      if (video._lastLayoutKey === key) return;
+      video._lastLayoutKey = key;
+      video.style.objectFit = "fill";
+      video.style.left = "0";
+      video.style.top = "0";
+      video.style.right = "0";
+      video.style.bottom = "0";
+      video.style.width = "100%";
+      video.style.height = "100%";
+      video.style.transform = mirrored ? "scaleX(-1)" : "none";
+    } else if (sourceW > 0 && sourceH > 0 && containerW > 0 && containerH > 0) {
+      var rect = computeFrameRect(sourceW, sourceH, containerW, containerH, z, mode, px, py);
+      var lx = rect.x.toFixed(1) + "px";
+      var ty = rect.y.toFixed(1) + "px";
+      var wpx = rect.width.toFixed(1) + "px";
+      var hpx = rect.height.toFixed(1) + "px";
+      key = lx + "|" + ty + "|" + wpx + "|" + hpx + "|" + (mirrored ? 1 : 0);
+      if (video._lastLayoutKey === key) return;
+      video._lastLayoutKey = key;
+      video.style.objectFit = "fill";
+      video.style.left = lx;
+      video.style.top = ty;
+      video.style.right = "auto";
+      video.style.bottom = "auto";
+      video.style.width = wpx;
+      video.style.height = hpx;
+      video.style.transform = mirrored ? "scaleX(-1)" : "none";
+    } else {
+      key = "fb|" + mode + "|" + z.toFixed(2) + "|" + (mirrored ? 1 : 0);
+      if (video._lastLayoutKey === key) return;
+      video._lastLayoutKey = key;
+      video.style.objectFit = mode;
+      video.style.left = "0";
+      video.style.top = "0";
+      video.style.right = "0";
+      video.style.bottom = "0";
+      video.style.width = "100%";
+      video.style.height = "100%";
+      video.style.transform = (mirrored ? "scaleX(-1) " : "") + "scale(" + z + ")";
+    }
+  }
+
+  function formatPanLabel(raw, negLabel, posLabel) {
+    var val = Math.round(Number(raw) || 0);
+    if (val === 0) return "Giữa";
+    return (val < 0 ? negLabel : posLabel) + " " + Math.abs(val) + "%";
+  }
+
+  function applyLiveCameraLayout() {
+    var zoomScale = 1 + (Number(ui.cameraZoom.value) || 0) / 100;
+    var fitMode = currentFitMode();
+    var pan = getPanValues();
+    var cw = ui.viewfinder.clientWidth || 0;
+    var ch = ui.viewfinder.clientHeight || 0;
+    var sw = ui.camera.videoWidth || 0;
+    var sh = ui.camera.videoHeight || 0;
+    applyVideoStyle(ui.camera, cw, ch, sw, sh, facingMode === "user", zoomScale, fitMode, pan.x, pan.y);
+  }
+
+  function updateCameraCropMeta() {
+    var mode = currentCropMode();
+    var fit = currentFitMode();
+    var zoom = 1 + (Number(ui.cameraZoom.value) || 0) / 100;
+    var pan = getPanValues();
+    if (ui.cameraZoomHint) {
+      if (mode === "native") {
+        ui.cameraZoomHint.textContent = "0% = giữ nguyên 100% khung camera, kéo lên để phóng gần";
+      } else if (mode === "contain") {
+        ui.cameraZoomHint.textContent = "0% = thấy trọn hình trong khung có viền, kéo lên để phóng gần";
+      } else {
+        ui.cameraZoomHint.textContent = "0% = crop lấp kín khung, kéo lên để phóng gần";
+      }
+    }
+    if (ui.cropPanXOutput) ui.cropPanXOutput.textContent = formatPanLabel(ui.cropPanX.value, "Trái", "Phải");
+    if (ui.cropPanYOutput) ui.cropPanYOutput.textContent = formatPanLabel(ui.cropPanY.value, "Trên", "Dưới");
+    if (ui.resetCrop) {
+      var modified = (Number(ui.cameraZoom.value) || 0) !== 0 || (ui.cropPanX && Number(ui.cropPanX.value) !== 0) || (ui.cropPanY && Number(ui.cropPanY.value) !== 0);
+      ui.resetCrop.hidden = !modified;
+    }
+
+    var sourceW = ui.camera.videoWidth;
+    var sourceH = ui.camera.videoHeight;
+    var targetRatio = getEffectiveRatio();
+    var canShowPan = false;
+    if (sourceW > 0 && sourceH > 0) {
+      var rect = computeFrameRect(sourceW, sourceH, targetRatio, 1, zoom, fit, pan.x, pan.y);
+      var hasCropX = rect.cropX > 0;
+      var hasCropY = rect.cropY > 0;
+      canShowPan = hasCropX || hasCropY;
+      if (ui.cropPanXRow) ui.cropPanXRow.hidden = !hasCropX;
+      if (ui.cropPanYRow) ui.cropPanYRow.hidden = !hasCropY;
+      if (ui.cropPanGroup) ui.cropPanGroup.hidden = !canShowPan;
+      if (ui.cameraCropMeta && ui.cameraCropInfo) {
+        ui.cameraCropMeta.hidden = !cameraStream;
+        var parts = [sourceW + "×" + sourceH];
+        if (!hasCropX && !hasCropY) {
+          parts.push(mode === "native" ? "tỉ lệ gốc (0% crop)" : "thấy trọn hình");
+        } else {
+          if (hasCropX) parts.push("cắt " + rect.cropX + "% ngang");
+          if (hasCropY) parts.push("cắt " + rect.cropY + "% dọc");
+        }
+        ui.cameraCropInfo.textContent = parts.join(" · ");
+      }
+      if (ui.matchCameraFormat) {
+        ui.matchCameraFormat.hidden = mode === "native";
+        ui.matchCameraFormat.textContent = "Giữ tỉ lệ gốc";
+      }
+    } else {
+      if (ui.cropPanGroup) ui.cropPanGroup.hidden = true;
+      if (ui.cameraCropMeta) ui.cameraCropMeta.hidden = true;
+    }
+  }
+
+  function refreshMaxScroll() {
+    cachedMaxScroll = Math.max(0, ui.promptScroll.scrollHeight - ui.promptScroll.clientHeight);
+    return cachedMaxScroll;
+  }
+
   function resizeStage() {
-    var ratio = RATIO[ui.format.value] || ratioParts(ui.format.value);
+    var mode = currentCropMode();
+    var ratio = getEffectiveRatio();
     var parentWidth = ui.viewfinder.parentElement.clientWidth || 400;
     var isPhoneLayout = window.matchMedia && window.matchMedia("(max-width: 760px)").matches;
-    var maxHeight = Math.min(window.innerHeight * (isPhoneLayout ? 0.5 : 0.53), isPhoneLayout ? 520 : 650);
-    var maxWidth = Math.min(parentWidth, 460);
+    var maxHeight = Math.min(window.innerHeight * (isPhoneLayout ? 0.52 : 0.56), isPhoneLayout ? 540 : 680);
+    var maxWidth = Math.min(parentWidth, ratio >= 1 ? 680 : 460);
     var width = Math.min(maxWidth, maxHeight * ratio);
+    var height = width / ratio;
     ui.viewfinder.style.width = Math.floor(width) + "px";
+    ui.viewfinder.style.height = Math.floor(height) + "px";
     ui.viewfinder.style.setProperty("--stage-ratio", ratio);
-    ui.ratioPill.textContent = ui.format.value;
+    ui.ratioPill.textContent = mode === "native" ? ("Gốc " + describeRatio(ratio)) : ui.format.value;
+    applyLiveCameraLayout();
+    if (replayRunning && replayActiveEl && clips[replayClipIndex]) {
+      applyClipTransform(replayActiveEl, clips[replayClipIndex]);
+    }
+    if (replayRunning && replayStandbyEl && clips[replayPreloadedIndex]) {
+      applyClipTransform(replayStandbyEl, clips[replayPreloadedIndex]);
+    }
+    updateCameraCropMeta();
     updatePromptSpacing();
+    refreshMaxScroll();
     updateReadEstimate();
   }
 
-  function renderPrompt() {
+  function renderPrompt(options) {
+    var skipMeasure = options && options.skipMeasure;
     var script = ui.scriptInput.value || "";
-    ui.promptLive.textContent = script.trim() ? script : "Dán lời thoại vào khung bên dưới để bắt đầu.";
-    var words = script.trim() ? script.trim().split(/\s+/).length : 0;
-    ui.wordCount.textContent = words + " từ";
-    updateCursorPosition();
-    ui.promptLive.style.fontSize = Number(ui.textSize.value) + "px";
-    ui.promptWindow.style.width = ui.textWidth.value + "%";
+    if (!skipMeasure) {
+      ui.promptLive.textContent = script.trim() ? script : "Dán lời thoại vào khung bên dưới để bắt đầu.";
+      var words = script.trim() ? script.trim().split(/\s+/).length : 0;
+      ui.wordCount.textContent = words + " từ";
+    }
+    if (!skipMeasure) {
+      updateCursorPosition();
+      ui.promptLive.style.fontSize = Number(ui.textSize.value) + "px";
+      ui.promptWindow.style.width = ui.textWidth.value + "%";
+    }
     ui.promptLive.style.color = ui.textColor.value;
     ui.promptLive.style.opacity = String(Number(ui.textOpacity.value) / 100);
     ui.ghostFrame.style.opacity = String(Number(ui.ghostOpacity.value) / 100);
-    var zoomScale = 1 + Number(ui.cameraZoom.value) / 100;
-    ui.camera.style.transform = (facingMode === "user" ? "scaleX(-1) " : "") + "scale(" + zoomScale + ")";
+    applyLiveCameraLayout();
     ui.textOpacityOutput.textContent = ui.textOpacity.value + "%";
     ui.cameraZoomOutput.textContent = ui.cameraZoom.value + "%";
+    updateCameraCropMeta();
     var alpha = Math.min(0.9, Number(ui.panelOpacity.value) / 100);
     ui.promptWindow.style.backgroundColor = ui.promptPosition.value === "middle"
       ? "rgba(13, 16, 22, " + alpha + ")"
@@ -312,19 +633,12 @@
     ui.textWidthOutput.textContent = ui.textWidth.value + "%";
     ui.ghostOpacityOutput.textContent = ui.ghostOpacity.value + "%";
     ui.opacityOutput.textContent = ui.panelOpacity.value + "%";
-    updatePromptSpacing();
-    updateReadEstimate();
-    try {
-      window.localStorage.setItem("khungnoi-script", script);
-      window.localStorage.setItem("khungnoi-prefs", JSON.stringify({
-        speed: ui.speed.value, leadSpace: ui.leadSpace.value, textSize: ui.textSize.value, textWidth: ui.textWidth.value,
-        textColor: ui.textColor.value, textOpacity: ui.textOpacity.value,
-        cameraZoom: ui.cameraZoom.value, panelOpacity: ui.panelOpacity.value, ghostOpacity: ui.ghostOpacity.value, format: ui.format.value,
-        theme: ui.themeSelect.value, promptPosition: ui.promptPosition.value,
-        calibrationLanguage: ui.calibrationLanguage.value,
-        transitionStyle: ui.transitionStyle ? ui.transitionStyle.value : "smooth"
-      }));
-    } catch (error) {}
+    if (!skipMeasure) {
+      updatePromptSpacing();
+      refreshMaxScroll();
+      updateReadEstimate();
+    }
+    scheduleSavePreferences();
   }
 
   function setCameraPreview(isLive) {
@@ -334,6 +648,22 @@
     ui.cameraStatus.innerHTML = isLive ? "<i></i> CAMERA SẴN SÀNG" : "<i></i> CAMERA TẮT";
     ui.recordButton.disabled = !isLive || exportRunning;
     ui.combinedButton.disabled = !isLive || exportRunning;
+    if (ui.stopCameraButton) ui.stopCameraButton.hidden = !isLive;
+  }
+
+  function stopCamera() {
+    if (recorder) {
+      showToast("Hãy dừng lượt quay trước khi tắt camera.");
+      return;
+    }
+    if (cameraStream) {
+      cameraStream.getTracks().forEach(function (track) { track.stop(); });
+      cameraStream = null;
+    }
+    ui.camera.srcObject = null;
+    setCameraPreview(false);
+    updateCameraCropMeta();
+    showToast("Đã tắt camera để tiết kiệm pin và giảm nóng máy.", 2600);
   }
 
   async function enableCamera() {
@@ -343,17 +673,32 @@
     }
     try {
       if (cameraStream) cameraStream.getTracks().forEach(function (track) { track.stop(); });
+      var isPortraitDevice = window.matchMedia && window.matchMedia("(orientation: portrait)").matches && window.innerWidth <= 900;
+      var q = getQualityPreset();
       cameraStream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: facingMode },
-          width: { ideal: facingMode === "user" ? 1080 : 1920 },
-          height: { ideal: facingMode === "user" ? 1920 : 1080 }
+          width: { ideal: isPortraitDevice ? q.portW : q.landW },
+          height: { ideal: isPortraitDevice ? q.portH : q.landH },
+          frameRate: { ideal: q.fps, max: q.fps }
         },
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
       });
-      ui.camera.srcObject = cameraStream;
+      var activeStream = cameraStream;
+      activeStream.getVideoTracks().forEach(function (track) {
+        track.addEventListener("ended", function () {
+          if (cameraStream !== activeStream) return;
+          cameraStream = null;
+          ui.camera.srcObject = null;
+          setCameraPreview(false);
+          updateCameraCropMeta();
+          showToast("Camera đã bị ngắt kết nối. Bấm Bật camera để tiếp tục.", 4000);
+        });
+      });
+      ui.camera.srcObject = activeStream;
       await ui.camera.play();
       setCameraPreview(true);
+      resizeStage();
       showToast(facingMode === "user" ? "Camera trước đã sẵn sàng." : "Camera sau đã sẵn sàng.");
     } catch (error) {
       setCameraPreview(false);
@@ -383,6 +728,7 @@
     if (ui.replayButton) ui.replayButton.disabled = clips.length === 0 || !!recorder || exportRunning;
     if (ui.replayBack) ui.replayBack.disabled = clips.length === 0 || !!recorder || exportRunning;
     if (ui.replayFromStart) ui.replayFromStart.disabled = clips.length === 0 || !!recorder || exportRunning;
+    if (ui.deleteLastClip) ui.deleteLastClip.disabled = clips.length === 0 || !!recorder || exportRunning;
     if (clips.length > 0) {
       ui.clipCount.textContent = clips.length + (clips.length === 1 ? " lượt quay" : " lượt quay") + " · " + formatTime(duration);
       ui.timelineSlider.max = String(Math.max(duration, 0.05));
@@ -399,21 +745,25 @@
     }
   }
 
-  function drawCover(ctx, video, width, height, mirrored, zoom) {
+  function drawCover(ctx, video, width, height, mirrored, zoom, fitMode, skipBackground, panX, panY) {
     var sourceW = video.videoWidth || width;
     var sourceH = video.videoHeight || height;
     if (!sourceW || !sourceH) return;
-    var scale = Math.max(width / sourceW, height / sourceH) * (zoom || 1);
-    var drawW = sourceW * scale;
-    var drawH = sourceH * scale;
-    var x = (width - drawW) / 2;
-    var y = (height - drawH) / 2;
+    var mode = fitMode === "cover" ? "cover" : "contain";
+    var rect = computeFrameRect(sourceW, sourceH, width, height, zoom || 1, mode, panX || 0, panY || 0);
     ctx.save();
+    if (!skipBackground && (mode === "contain" || (zoom || 1) < 1)) {
+      ctx.fillStyle = "#12161f";
+      ctx.fillRect(0, 0, width, height);
+    }
     if (mirrored) {
       ctx.translate(width, 0);
       ctx.scale(-1, 1);
+      var mirroredX = width - rect.x - rect.width;
+      ctx.drawImage(video, mirroredX, rect.y, rect.width, rect.height);
+    } else {
+      ctx.drawImage(video, rect.x, rect.y, rect.width, rect.height);
     }
-    ctx.drawImage(video, x, y, drawW, drawH);
     ctx.restore();
   }
 
@@ -464,7 +814,7 @@
     return null;
   }
 
-  async function makeGhost(time) {
+  async function makeGhost(time, requestId) {
     var location = locateClip(time);
     if (!location) return "";
     var video = document.createElement("video");
@@ -475,17 +825,27 @@
     video.src = url;
     try {
       await waitForVideo(video);
+      if (requestId !== ghostRequest) return "";
       var sourceTime = Math.min(location.sourceTime, Math.max(0, location.clip.end - 0.05));
       await seekVideo(video, sourceTime);
-      var ratio = RATIO[ui.format.value];
-      var width = 720;
-      var height = Math.round(width / ratio);
+      if (requestId !== ghostRequest) return "";
+      var ratio = getEffectiveRatio();
+      var width = 540;
+      var height = Math.max(2, Math.round(width / ratio));
       var canvas = document.createElement("canvas");
       canvas.width = width;
       canvas.height = height;
       var context = canvas.getContext("2d");
-      drawCover(context, video, width, height, !!location.clip.mirrored, location.clip.zoom || 1);
-      return canvas.toDataURL("image/jpeg", 0.84);
+      drawCover(
+        context, video, width, height,
+        !!location.clip.mirrored,
+        location.clip.zoom || 1,
+        location.clip.fitMode || currentFitMode(),
+        false,
+        location.clip.panX || 0,
+        location.clip.panY || 0
+      );
+      return canvas.toDataURL("image/jpeg", 0.78);
     } finally {
       video.removeAttribute("src");
       video.load();
@@ -498,7 +858,7 @@
     var request = ++ghostRequest;
     try {
       ui.stageHint.textContent = "Đang chọn khung hình…";
-      var dataUrl = await makeGhost(time);
+      var dataUrl = await makeGhost(time, request);
       if (request !== ghostRequest) return;
       if (dataUrl) {
         ui.ghostFrame.src = dataUrl;
@@ -574,6 +934,7 @@
     ui.viewfinder.classList.remove("is-replaying");
     if (ui.replayLabel) ui.replayLabel.hidden = true;
     syncReplayButton();
+    syncWakeLock();
     if (wasRunning && opts.showGhost !== false && clips.length && selectedTime !== null) {
       updateGhost(Math.max(0, selectedTime - 0.03));
     } else if (!clips.length || opts.hideHint) {
@@ -588,7 +949,13 @@
   }
 
   function applyClipTransform(video, clip) {
-    video.style.transform = (clip.mirrored ? "scaleX(-1) " : "") + "scale(" + (clip.zoom || 1) + ")";
+    if (!video || !clip) return;
+    var cw = ui.viewfinder.clientWidth || 0;
+    var ch = ui.viewfinder.clientHeight || 0;
+    var sw = video.videoWidth || 0;
+    var sh = video.videoHeight || 0;
+    var mode = (clip.fitMode || currentFitMode()) === "cover" ? "cover" : "contain";
+    applyVideoStyle(video, cw, ch, sw, sh, !!clip.mirrored, clip.zoom || 1, mode, clip.panX || 0, clip.panY || 0);
   }
 
   async function preloadNextReplayClip(nextIndex, sessionId) {
@@ -608,6 +975,7 @@
     try {
       await waitForVideo(video);
       if (sessionId !== replaySessionId || replayPreloadedIndex !== nextIndex) return;
+      applyClipTransform(video, nextClip);
       if (nextClip.start > 0.02) await seekVideo(video, nextClip.start);
     } catch (error) {
       if (sessionId === replaySessionId && replayPreloadedIndex === nextIndex) replayPreloadedIndex = -1;
@@ -720,6 +1088,7 @@
     try {
       await waitForVideo(replayActiveEl);
       if (sessionId !== replaySessionId) return;
+      applyClipTransform(replayActiveEl, clip);
       if (sourceTime > 0.02) await seekVideo(replayActiveEl, sourceTime);
       if (sessionId !== replaySessionId) return;
       bindReplayEnded(replayActiveEl, clipIndex, sessionId);
@@ -755,12 +1124,20 @@
       stopReplay({ showGhost: true });
       return;
     }
+    var nowMs = performance.now();
     var duration = totalDuration();
     var current = Math.max(activeClip.start, activeEl.currentTime || activeClip.start);
     var timelinePos = Math.min(duration, replayClipOffset + (current - activeClip.start));
     selectedTime = timelinePos;
-    ui.timelineSlider.value = String(timelinePos);
-    ui.timelineTime.textContent = formatTime(timelinePos);
+    if (nowMs - lastReplaySliderUpdate >= 70 || replayTransition) {
+      lastReplaySliderUpdate = nowMs;
+      ui.timelineSlider.value = String(timelinePos);
+    }
+    var formatted = formatTime(timelinePos);
+    if (formatted !== lastReplayClockText) {
+      lastReplayClockText = formatted;
+      ui.timelineTime.textContent = formatted;
+    }
     if (!replayTransition && replayClipIndex + 1 < clips.length) {
       var preset = getTransitionPreset();
       var nextClip = clips[replayClipIndex + 1];
@@ -805,6 +1182,9 @@
     if (ui.replayLabel) ui.replayLabel.hidden = false;
     ui.stageHint.textContent = "Đang phát lại · tạm dừng tại chỗ muốn quay lại";
     syncReplayButton();
+    syncWakeLock();
+    lastReplayClockText = "";
+    lastReplaySliderUpdate = 0;
     await playClipAt(location.clipIndex, location.sourceTime, sessionId);
   }
 
@@ -832,9 +1212,9 @@
       var remaining = time - cursor;
       if (remaining <= 0) break;
       if (remaining >= length) {
-        retained.push({ blob: clip.blob, start: clip.start, end: clip.end, mime: clip.mime, mirrored: clip.mirrored, zoom: clip.zoom });
+        retained.push({ blob: clip.blob, start: clip.start, end: clip.end, mime: clip.mime, mirrored: clip.mirrored, zoom: clip.zoom, fitMode: clip.fitMode, panX: clip.panX, panY: clip.panY, targetRatio: clip.targetRatio });
       } else {
-        retained.push({ blob: clip.blob, start: clip.start, end: clip.start + remaining, mime: clip.mime, mirrored: clip.mirrored, zoom: clip.zoom });
+        retained.push({ blob: clip.blob, start: clip.start, end: clip.start + remaining, mime: clip.mime, mirrored: clip.mirrored, zoom: clip.zoom, fitMode: clip.fitMode, panX: clip.panX, panY: clip.panY, targetRatio: clip.targetRatio });
         break;
       }
       cursor += length;
@@ -844,9 +1224,14 @@
 
   function startTimer() {
     recordingStartedAt = performance.now();
+    lastRecordClockText = "00:00";
     ui.recordClock.textContent = "00:00";
     recordTimer = window.setInterval(function () {
-      ui.recordClock.textContent = formatTime((performance.now() - recordingStartedAt) / 1000);
+      var text = formatTime((performance.now() - recordingStartedAt) / 1000);
+      if (text !== lastRecordClockText) {
+        lastRecordClockText = text;
+        ui.recordClock.textContent = text;
+      }
     }, 250);
   }
 
@@ -875,14 +1260,18 @@
     hideGhost();
     recordingChunks = [];
     try {
-      recorder = new MediaRecorder(cameraStream, { mimeType: mime, videoBitsPerSecond: 5000000, audioBitsPerSecond: 128000 });
+      var recQuality = getQualityPreset();
+      recorder = new MediaRecorder(cameraStream, { mimeType: mime, videoBitsPerSecond: recQuality.recBps, audioBitsPerSecond: 128000 });
     } catch (error) {
       recorder = new MediaRecorder(cameraStream);
       mime = recorder.mimeType || mime;
     }
     var thisRecorder = recorder;
     var recordingMirrored = facingMode === "user";
-    var recordingZoom = 1 + Number(ui.cameraZoom.value) / 100;
+    var recordingZoom = 1 + (Number(ui.cameraZoom.value) || 0) / 100;
+    var recordingFitMode = currentFitMode();
+    var recordingPan = getPanValues();
+    var recordingRatio = getEffectiveRatio();
     thisRecorder.ondataavailable = function (event) {
       if (event.data && event.data.size > 0) recordingChunks.push(event.data);
     };
@@ -893,7 +1282,11 @@
       var savedClip = blob.size > 0 && elapsed > 0.12;
       if (savedClip) {
         if (cutTime !== null && clips.length) trimClipsAt(cutTime);
-        clips.push({ blob: blob, start: 0, end: elapsed, mime: blob.type, mirrored: recordingMirrored, zoom: recordingZoom });
+        clips.push({
+          blob: blob, start: 0, end: elapsed, mime: blob.type,
+          mirrored: recordingMirrored, zoom: recordingZoom, fitMode: recordingFitMode,
+          panX: recordingPan.x, panY: recordingPan.y, targetRatio: recordingRatio
+        });
       }
       recordingCut = null;
       recordingChunks = [];
@@ -905,6 +1298,7 @@
       ui.recordText.textContent = "Ghi hình";
       ui.recordCaption.textContent = scrollRunning ? "Chữ vẫn đang chạy" : "Không tự chạy chữ";
       updateTimeline();
+      syncWakeLock();
       if (clips.length) {
         var end = totalDuration();
         selectedTime = savedClip || cutTime === null ? end : Math.min(cutTime, end);
@@ -921,6 +1315,7 @@
     ui.timelineCard.hidden = true;
     startTimer();
     updateTimeline();
+    syncWakeLock();
     return true;
   }
 
@@ -952,12 +1347,15 @@
   }
 
   function outputSize() {
-    var ratio = RATIO[ui.format.value];
-    var width = 720;
-    if (ui.format.value === "16:9") width = 1280;
-    if (ui.format.value === "4:5") width = 864;
-    if (ui.format.value === "1:1") width = 720;
-    return { width: width, height: Math.round(width / ratio) };
+    var ratio = getEffectiveRatio();
+    var q = getQualityPreset();
+    if (ratio >= 1.2) {
+      var maxW = ratio >= 1.55 ? q.outLong : Math.min(q.outLong, 960);
+      return { width: maxW, height: Math.max(2, Math.round((maxW / ratio) / 2) * 2) };
+    }
+    var width = q.outShort;
+    if (ui.format.value === "4:5") width = Math.min(q.outLong, Math.round(q.outShort * 1.2));
+    return { width: width, height: Math.max(2, Math.round((width / ratio) / 2) * 2) };
   }
 
   function getExportMime() {
@@ -972,11 +1370,12 @@
   function waitForClipEnd(video, endTime, clipLength) {
     return new Promise(function (resolve, reject) {
       var finished = false;
+      var waitFrame = null;
       var startAt = performance.now();
       function finish() {
         if (finished) return;
         finished = true;
-        video.pause();
+        if (waitFrame) cancelAnimationFrame(waitFrame);
         video.removeEventListener("ended", finish);
         resolve();
       }
@@ -985,11 +1384,13 @@
         if (video.currentTime >= endTime - 0.025 || video.ended) { finish(); return; }
         if (performance.now() - startAt > (clipLength + 4) * 1000) {
           finished = true;
+          if (waitFrame) cancelAnimationFrame(waitFrame);
+          video.removeEventListener("ended", finish);
           video.pause();
           reject(new Error("Một đoạn video bị dừng trước khi phát hết."));
           return;
         }
-        exportFrame = requestAnimationFrame(tick);
+        waitFrame = requestAnimationFrame(tick);
       }
       video.addEventListener("ended", finish, { once: true });
       tick();
@@ -1015,6 +1416,10 @@
 
     stopReplay({ showGhost: false, hideHint: true });
     exportRunning = true;
+    syncWakeLock();
+    if (cameraStream && ui.camera) {
+      try { ui.camera.pause(); } catch (error) {}
+    }
     document.body.classList.add("is-exporting");
     ui.exportButton.disabled = true;
     ui.exportButton.querySelector("span").textContent = "Đang ghép…";
@@ -1022,13 +1427,21 @@
     ui.recordCaption.textContent = "Đang ghép video";
     ui.stageHint.textContent = "Đang ghép các lượt quay…";
     ui.combinedButton.disabled = true;
-    var renderClips = clips.map(function (clip) { return { blob: clip.blob, start: clip.start, end: clip.end, mime: clip.mime, mirrored: clip.mirrored, zoom: clip.zoom }; });
+    var renderClips = clips.map(function (clip) {
+      return {
+        blob: clip.blob, start: clip.start, end: clip.end, mime: clip.mime,
+        mirrored: clip.mirrored, zoom: clip.zoom, fitMode: clip.fitMode || currentFitMode(),
+        panX: clip.panX || 0, panY: clip.panY || 0
+      };
+    });
     var size = outputSize();
     var canvas = document.createElement("canvas");
     canvas.width = size.width;
     canvas.height = size.height;
     var context = canvas.getContext("2d", { alpha: false });
-    var canvasStream = canvas.captureStream(30);
+    var q = getQualityPreset();
+    var canvasStream = canvas.captureStream(q.fps);
+    var frameIntervalMs = Math.max(28, Math.floor(1000 / q.fps) - 2);
     var audioContext = new AudioContextClass();
     var destination = audioContext.createMediaStreamDestination();
     var media = new MediaStream(canvasStream.getVideoTracks().concat(destination.stream.getAudioTracks()));
@@ -1041,21 +1454,26 @@
     var fadeOutCurve = makeFadeCurve("out", 32);
     var preset = getTransitionPreset();
 
-    function drawExport() {
+    function drawExport(now) {
       if (!exportRunning) return;
-      if (exportOutgoing && exportOutgoing.video.readyState >= 2) {
-        drawCover(context, exportOutgoing.video, canvas.width, canvas.height, exportOutgoing.mirrored, exportOutgoing.zoom);
+      if (!lastExportDrawAt || now - lastExportDrawAt >= frameIntervalMs) {
+        lastExportDrawAt = now;
+        context.fillStyle = "#12161f";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        if (exportOutgoing && exportOutgoing.video.readyState >= 2) {
+          drawCover(context, exportOutgoing.video, canvas.width, canvas.height, exportOutgoing.mirrored, exportOutgoing.zoom, exportOutgoing.fitMode, true, exportOutgoing.panX, exportOutgoing.panY);
+        }
+        if (exportIncoming && exportIncoming.video.readyState >= 2) {
+          var alpha = exportTransitionDuration > 0
+            ? smoothstep((performance.now() - exportTransitionStart) / exportTransitionDuration)
+            : 1;
+          context.save();
+          context.globalAlpha = alpha;
+          drawCover(context, exportIncoming.video, canvas.width, canvas.height, exportIncoming.mirrored, exportIncoming.zoom, exportIncoming.fitMode, true, exportIncoming.panX, exportIncoming.panY);
+          context.restore();
+        }
       }
-      if (exportIncoming && exportIncoming.video.readyState >= 2) {
-        var alpha = exportTransitionDuration > 0
-          ? smoothstep((performance.now() - exportTransitionStart) / exportTransitionDuration)
-          : 1;
-        context.save();
-        context.globalAlpha = alpha;
-        drawCover(context, exportIncoming.video, canvas.width, canvas.height, exportIncoming.mirrored, exportIncoming.zoom);
-        context.restore();
-      }
-      exportFrame = requestAnimationFrame(drawExport);
+      exportDrawFrame = requestAnimationFrame(drawExport);
     }
 
     try {
@@ -1078,7 +1496,7 @@
         gainNodes.push(gainNode);
       }
       var exportMime = mime;
-      outputRecorder = new MediaRecorder(media, { mimeType: exportMime, videoBitsPerSecond: 6500000, audioBitsPerSecond: 160000 });
+      outputRecorder = new MediaRecorder(media, { mimeType: exportMime, videoBitsPerSecond: q.expBps, audioBitsPerSecond: 128000 });
       outputRecorder.ondataavailable = function (event) { if (event.data && event.data.size) outputChunks.push(event.data); };
       var stopped = new Promise(function (resolve, reject) {
         outputRecorder.onstop = resolve;
@@ -1086,9 +1504,10 @@
       });
       outputRecorder.start(400);
       exportRunning = true;
+      lastExportDrawAt = 0;
       exportOutgoing = null;
       exportIncoming = null;
-      drawExport();
+      exportDrawFrame = requestAnimationFrame(drawExport);
 
       var activePlayerStarted = false;
       for (var j = 0; j < renderClips.length; j += 1) {
@@ -1097,13 +1516,11 @@
         var gain = gainNodes[j];
         var end = Math.min(item.end, Number.isFinite(player.duration) ? player.duration : item.end);
         var clipLen = Math.max(0.1, end - item.start);
-        var currentLayer = { video: player, mirrored: !!item.mirrored, zoom: item.zoom || 1 };
+        var currentLayer = { video: player, mirrored: !!item.mirrored, zoom: item.zoom || 1, fitMode: item.fitMode || "cover", panX: item.panX || 0, panY: item.panY || 0 };
         exportOutgoing = currentLayer;
         exportIncoming = null;
         if (!activePlayerStarted) {
-          var introT = audioContext.currentTime;
-          gain.gain.cancelScheduledValues(introT);
-          gain.gain.setValueCurveAtTime(fadeInCurve, introT, Math.max(0.02, Math.min(0.05, clipLen * 0.25)));
+          scheduleGainCurve(gain.gain, fadeInCurve, audioContext.currentTime, Math.min(0.05, clipLen * 0.25), 1);
           try { await player.play(); } catch (error) { throw new Error("Trình duyệt không phát được một lượt quay để ghép."); }
           activePlayerStarted = true;
         }
@@ -1121,18 +1538,18 @@
 
           await waitForClipEnd(player, triggerAt, clipLen);
 
-          nextGain.gain.cancelScheduledValues(audioContext.currentTime);
-          nextGain.gain.setValueAtTime(0, audioContext.currentTime);
+          try {
+            nextGain.gain.cancelScheduledValues(audioContext.currentTime);
+            nextGain.gain.setValueAtTime(0, audioContext.currentTime);
+          } catch (error) {}
           try { await nextPlayer.play(); } catch (error) { throw new Error("Trình duyệt không phát được lượt quay tiếp theo để ghép."); }
 
           var crossT = audioContext.currentTime;
           var safeAudioFade = Math.max(0.02, audioFade);
-          gain.gain.cancelScheduledValues(crossT);
-          gain.gain.setValueCurveAtTime(fadeOutCurve, crossT, safeAudioFade);
-          nextGain.gain.cancelScheduledValues(crossT);
-          nextGain.gain.setValueCurveAtTime(fadeInCurve, crossT, safeAudioFade);
+          scheduleGainCurve(gain.gain, fadeOutCurve, crossT, safeAudioFade, 0);
+          scheduleGainCurve(nextGain.gain, fadeInCurve, crossT, safeAudioFade, 1);
 
-          exportIncoming = { video: nextPlayer, mirrored: !!nextItem.mirrored, zoom: nextItem.zoom || 1 };
+          exportIncoming = { video: nextPlayer, mirrored: !!nextItem.mirrored, zoom: nextItem.zoom || 1, fitMode: nextItem.fitMode || "cover", panX: nextItem.panX || 0, panY: nextItem.panY || 0 };
           exportTransitionStart = performance.now();
           exportTransitionDuration = videoFade * 1000;
 
@@ -1145,9 +1562,7 @@
           var outroFade = Math.min(0.06, clipLen * 0.25);
           var outroStart = Math.max(item.start + 0.04, end - outroFade);
           await waitForClipEnd(player, outroStart, clipLen);
-          var outroT = audioContext.currentTime;
-          gain.gain.cancelScheduledValues(outroT);
-          gain.gain.setValueCurveAtTime(fadeOutCurve, outroT, Math.max(0.02, outroFade));
+          scheduleGainCurve(gain.gain, fadeOutCurve, audioContext.currentTime, outroFade, 0);
           await waitForClipEnd(player, end, outroFade + 0.15);
           player.pause();
         }
@@ -1172,16 +1587,21 @@
       showToast((error && error.message) || "Có lỗi khi ghép video. Hãy thử lại.", 5000);
     } finally {
       exportRunning = false;
-      currentExportVideo = null;
       exportOutgoing = null;
       exportIncoming = null;
-      if (exportFrame) cancelAnimationFrame(exportFrame);
+      if (exportDrawFrame) {
+        cancelAnimationFrame(exportDrawFrame);
+        exportDrawFrame = null;
+      }
       gainNodes.forEach(function (node) { try { node.disconnect(); } catch (error) {} });
       videos.forEach(function (video) { video.pause(); video.removeAttribute("src"); video.load(); });
       urls.forEach(function (url) { URL.revokeObjectURL(url); });
       canvasStream.getTracks().forEach(function (track) { track.stop(); });
       media.getTracks().forEach(function (track) { track.stop(); });
       try { await audioContext.close(); } catch (error) {}
+      if (cameraStream && ui.camera) {
+        try { ui.camera.play(); } catch (error) {}
+      }
       document.body.classList.remove("is-exporting");
       ui.exportButton.querySelector("span").textContent = "Lưu video";
       ui.recordCaption.textContent = scrollRunning ? "Chữ vẫn đang chạy" : "Không tự chạy chữ";
@@ -1189,6 +1609,7 @@
       ui.recordButton.disabled = !cameraStream;
       ui.combinedButton.disabled = !cameraStream;
       updateTimeline();
+      syncWakeLock();
     }
   }
 
@@ -1226,9 +1647,11 @@
 
   function syncScrollButton() {
     ui.scrollPlay.classList.toggle("is-active", scrollRunning);
+    ui.promptScroll.classList.toggle("is-scrolling", scrollRunning);
     ui.scrollPlayText.textContent = scrollRunning ? "Tạm dừng" : "Chạy chữ";
     ui.scrollPlay.setAttribute("aria-label", scrollRunning ? "Tạm dừng chữ chạy" : "Chạy chữ");
     ui.scrollPlay.setAttribute("aria-pressed", scrollRunning ? "true" : "false");
+    syncWakeLock();
   }
 
   function startScroll(fromCursor) {
@@ -1237,7 +1660,7 @@
       showToast("Thêm lời thoại trước khi chạy chữ.");
       return false;
     }
-    var max = ui.promptScroll.scrollHeight - ui.promptScroll.clientHeight;
+    var max = refreshMaxScroll();
     if (max <= 1) {
       showToast("Đoạn này đang vừa khung. Thêm lời thoại hoặc tăng cỡ chữ để chạy chữ.");
       return false;
@@ -1319,7 +1742,7 @@
     if (!scrollRunning) return;
     if (lastScrollTick) scrollPosition += (now - lastScrollTick) * (Number(ui.speed.value) / 1000);
     lastScrollTick = now;
-    var max = ui.promptScroll.scrollHeight - ui.promptScroll.clientHeight;
+    var max = cachedMaxScroll;
     if (max <= 1) {
       scrollRunning = false;
       syncScrollButton();
@@ -1362,28 +1785,117 @@
       if (saved.cameraZoom !== undefined && saved.cameraZoom !== null) {
         var savedZoom = Number(saved.cameraZoom);
         if (savedZoom >= 100) savedZoom -= 100;
-        if (isFinite(savedZoom)) ui.cameraZoom.value = String(Math.max(0, Math.min(60, savedZoom)));
+        if (isFinite(savedZoom)) ui.cameraZoom.value = String(Math.max(0, Math.min(100, savedZoom)));
+      }
+      if (ui.cropPanX && saved.cropPanX !== undefined && isFinite(Number(saved.cropPanX))) {
+        ui.cropPanX.value = String(Math.max(-100, Math.min(100, Number(saved.cropPanX))));
+      }
+      if (ui.cropPanY && saved.cropPanY !== undefined && isFinite(Number(saved.cropPanY))) {
+        ui.cropPanY.value = String(Math.max(-100, Math.min(100, Number(saved.cropPanY))));
+      }
+      var isPortraitDefault = window.matchMedia && window.matchMedia("(orientation: portrait)").matches && window.innerWidth <= 900;
+      lastFixedFormat = isPortraitDefault ? "9:16" : "16:9";
+      if (saved.lastFixedFormat && RATIO[saved.lastFixedFormat]) {
+        lastFixedFormat = saved.lastFixedFormat;
+      }
+      var hasCurrentVersion = Number(saved.prefsVersion) >= PREFS_VERSION;
+      if (hasCurrentVersion) {
+        if (saved.format === "native" || (saved.format && RATIO[saved.format])) {
+          ui.format.value = saved.format;
+          if (saved.format !== "native") lastFixedFormat = saved.format;
+        }
+        if (ui.cropMode) {
+          if (saved.cropMode === "native" || saved.cropMode === "cover" || saved.cropMode === "contain") {
+            ui.cropMode.value = saved.cropMode;
+          } else {
+            ui.cropMode.value = "native";
+            ui.format.value = "native";
+          }
+          if (ui.cropMode.value === "native") ui.format.value = "native";
+          else if (ui.format.value === "native") ui.format.value = lastFixedFormat;
+        }
+      } else {
+        ui.format.value = "native";
+        if (ui.cropMode) ui.cropMode.value = "native";
+      }
+      if (ui.videoQuality && QUALITY_PRESETS[saved.videoQuality]) {
+        ui.videoQuality.value = saved.videoQuality;
       }
       if (saved.panelOpacity) ui.panelOpacity.value = saved.panelOpacity;
       if (saved.ghostOpacity !== undefined && saved.ghostOpacity !== null) ui.ghostOpacity.value = saved.ghostOpacity;
-      if (saved.format && RATIO[saved.format]) ui.format.value = saved.format;
       if (["sage", "night", "peach"].indexOf(saved.theme) !== -1) ui.themeSelect.value = saved.theme;
       if (["above", "middle", "below"].indexOf(saved.promptPosition) !== -1) ui.promptPosition.value = saved.promptPosition;
       if (["vi", "en"].indexOf(saved.calibrationLanguage) !== -1) ui.calibrationLanguage.value = saved.calibrationLanguage;
       if (ui.transitionStyle && TRANSITIONS[saved.transitionStyle]) ui.transitionStyle.value = saved.transitionStyle;
+      if (!hasCurrentVersion) scheduleSavePreferences();
     } catch (error) {
       ui.scriptInput.value = DEFAULT_TEXT;
     }
   }
 
   ui.enableCamera.addEventListener("click", enableCamera);
+  if (ui.stopCameraButton) ui.stopCameraButton.addEventListener("click", stopCamera);
+  if (ui.videoQuality) {
+    ui.videoQuality.addEventListener("change", function () {
+      scheduleSavePreferences();
+      if (cameraStream && !recorder) {
+        enableCamera();
+      } else if (recorder) {
+        showToast("Mức chất lượng mới sẽ áp dụng cho lượt quay tiếp theo.");
+      }
+    });
+  }
   ui.flipCamera.addEventListener("click", function () {
     if (recorder) { showToast("Hãy dừng lượt quay trước khi đổi camera."); return; }
     facingMode = facingMode === "user" ? "environment" : "user";
     if (cameraStream) enableCamera();
     else showToast(facingMode === "user" ? "Camera trước được chọn." : "Camera sau được chọn.");
   });
+  if (ui.cropMode) {
+    ui.cropMode.addEventListener("change", function () {
+      var mode = currentCropMode();
+      if (mode === "native") {
+        if (ui.format.value !== "native" && RATIO[ui.format.value]) lastFixedFormat = ui.format.value;
+        ui.format.value = "native";
+      } else if (ui.format.value === "native") {
+        ui.format.value = lastFixedFormat || "9:16";
+      }
+      resizeStage();
+      renderPrompt();
+      if (!ui.ghostFrame.hidden && selectedTime !== null) updateGhost(Math.max(0, selectedTime - 0.06));
+    });
+  }
+  if (ui.matchCameraFormat) {
+    ui.matchCameraFormat.addEventListener("click", function () {
+      if (ui.format.value !== "native" && RATIO[ui.format.value]) lastFixedFormat = ui.format.value;
+      if (ui.cropMode) ui.cropMode.value = "native";
+      ui.format.value = "native";
+      if (ui.cropPanX) ui.cropPanX.value = "0";
+      if (ui.cropPanY) ui.cropPanY.value = "0";
+      resizeStage();
+      renderPrompt();
+      if (!ui.ghostFrame.hidden && selectedTime !== null) updateGhost(Math.max(0, selectedTime - 0.06));
+      showToast("Đã chuyển về tỉ lệ gốc camera (không crop).");
+    });
+  }
+  if (ui.resetCrop) {
+    ui.resetCrop.addEventListener("click", function () {
+      ui.cameraZoom.value = "0";
+      if (ui.cropPanX) ui.cropPanX.value = "0";
+      if (ui.cropPanY) ui.cropPanY.value = "0";
+      renderPrompt();
+      showToast("Đã đặt lại phóng to & vị trí cắt.", 1600);
+    });
+  }
+  ui.camera.addEventListener("loadedmetadata", resizeStage);
+  ui.camera.addEventListener("resize", resizeStage);
   ui.format.addEventListener("change", function () {
+    if (ui.format.value === "native") {
+      if (ui.cropMode) ui.cropMode.value = "native";
+    } else {
+      lastFixedFormat = ui.format.value;
+      if (ui.cropMode && ui.cropMode.value === "native") ui.cropMode.value = "cover";
+    }
     resizeStage();
     renderPrompt();
     if (ui.ghostFrame.hidden) return;
@@ -1391,14 +1903,18 @@
   });
   ui.themeSelect.addEventListener("change", function () {
     document.body.dataset.theme = ui.themeSelect.value;
-    renderPrompt();
+    applyThemeColor(ui.themeSelect.value);
+    renderPrompt({ skipMeasure: true });
   });
   ui.promptPosition.addEventListener("change", function () {
     setPromptPosition(ui.promptPosition.value);
     renderPrompt();
   });
-  [ui.scriptInput, ui.speed, ui.leadSpace, ui.textSize, ui.textWidth, ui.textColor, ui.textOpacity, ui.cameraZoom, ui.panelOpacity, ui.ghostOpacity].forEach(function (input) {
-    input.addEventListener("input", renderPrompt);
+  [ui.scriptInput, ui.speed, ui.leadSpace, ui.textSize, ui.textWidth].forEach(function (input) {
+    if (input) input.addEventListener("input", function () { renderPrompt(); });
+  });
+  [ui.textColor, ui.textOpacity, ui.cameraZoom, ui.cropPanX, ui.cropPanY, ui.panelOpacity, ui.ghostOpacity].forEach(function (input) {
+    if (input) input.addEventListener("input", function () { renderPrompt({ skipMeasure: true }); });
   });
   ui.scrollPlay.addEventListener("click", toggleScroll);
   ui.calibrationLanguage.addEventListener("change", function () {
@@ -1469,6 +1985,24 @@
     ui.timelineTime.textContent = formatTime(selectedTime);
     updateGhost(Math.max(0, selectedTime - 0.06));
   });
+  if (ui.deleteLastClip) {
+    ui.deleteLastClip.addEventListener("click", function () {
+      if (!clips.length || recorder || exportRunning) return;
+      stopReplay({ showGhost: false, hideHint: true });
+      clips.pop();
+      if (clips.length) {
+        selectedTime = totalDuration();
+        updateTimeline();
+        updateGhost(Math.max(0, selectedTime - 0.06));
+        showToast("Đã xóa lượt quay cuối. Còn " + clips.length + " lượt (" + formatTime(selectedTime) + ").", 2800);
+      } else {
+        selectedTime = null;
+        hideGhost();
+        updateTimeline();
+        showToast("Đã xóa hết lượt quay.", 2200);
+      }
+    });
+  }
   ui.replayButton.addEventListener("click", toggleReplay);
   ui.replayBack.addEventListener("click", function () {
     if (!clips.length) return;
@@ -1493,15 +2027,30 @@
     });
   }
   window.addEventListener("resize", resizeStage);
+  window.addEventListener("pagehide", writePreferencesNow);
+  window.addEventListener("beforeunload", function (event) {
+    writePreferencesNow();
+    if (clips.length > 0) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+  });
   document.addEventListener("visibilitychange", function () {
-    if (document.hidden && scrollRunning) toggleScroll();
-    if (document.hidden && replayRunning) stopReplay({ showGhost: true });
+    if (document.hidden) {
+      writePreferencesNow();
+      if (scrollRunning) toggleScroll();
+      if (replayRunning) stopReplay({ showGhost: true });
+      syncWakeLock();
+    } else if (shouldKeepScreenAwake()) {
+      syncWakeLock();
+    }
   });
 
   restorePreferences();
   renderCalibrationSample();
   setPromptPosition(ui.promptPosition.value);
   document.body.dataset.theme = ui.themeSelect.value;
+  applyThemeColor(ui.themeSelect.value);
   renderPrompt();
   syncScrollButton();
   syncCombinedButton();
