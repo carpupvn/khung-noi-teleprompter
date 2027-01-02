@@ -390,6 +390,12 @@
     return currentCropMode() === "cover" ? "cover" : "contain";
   }
 
+  function currentPreviewFitMode() {
+    // In native mode the viewfinder already matches the camera's exact ratio,
+    // so cover keeps all 4 edges & corners flush without sub-pixel dark gaps or distortion
+    return currentCropMode() === "contain" ? "contain" : "cover";
+  }
+
   function describeRatio(value) {
     var r = Number(value) || 1;
     for (var i = 0; i < KNOWN_RATIOS.length; i += 1) {
@@ -462,7 +468,6 @@
     var isSimple = z <= 1.001 && Math.abs(px) < 0.001 && Math.abs(py) < 0.001;
     var key;
     if (isSimple) {
-      // Never use object-fit: fill — contain/cover guarantees zero aspect distortion on any rotation or resize
       key = "simple|" + mode + "|" + (mirrored ? 1 : 0);
       if (video._lastLayoutKey === key) return;
       video._lastLayoutKey = key;
@@ -473,6 +478,7 @@
       video.style.bottom = "0";
       video.style.width = "100%";
       video.style.height = "100%";
+      video.style.borderRadius = "inherit";
       video.style.transform = mirrored ? "scaleX(-1)" : "none";
     } else if (sourceW > 0 && sourceH > 0 && containerW > 0 && containerH > 0) {
       var rect = computeFrameRect(sourceW, sourceH, containerW, containerH, z, mode, px, py);
@@ -483,7 +489,6 @@
       key = "rect|" + containerW + "x" + containerH + "|" + sourceW + "x" + sourceH + "|" + lx + "|" + ty + "|" + wpx + "|" + hpx + "|" + (mirrored ? 1 : 0);
       if (video._lastLayoutKey === key) return;
       video._lastLayoutKey = key;
-      // Keep object-fit: contain even on exact pixel rects so transient dimension swaps never squish the video
       video.style.objectFit = "contain";
       video.style.left = lx;
       video.style.top = ty;
@@ -491,6 +496,7 @@
       video.style.bottom = "auto";
       video.style.width = wpx;
       video.style.height = hpx;
+      video.style.borderRadius = "0";
       video.style.transform = mirrored ? "scaleX(-1)" : "none";
     } else {
       key = "fb|" + mode + "|" + z.toFixed(2) + "|" + (mirrored ? 1 : 0);
@@ -503,6 +509,7 @@
       video.style.bottom = "0";
       video.style.width = "100%";
       video.style.height = "100%";
+      video.style.borderRadius = "inherit";
       video.style.transform = (mirrored ? "scaleX(-1) " : "") + "scale(" + z + ")";
     }
   }
@@ -515,7 +522,7 @@
 
   function applyLiveCameraLayout() {
     var zoomScale = 1 + (Number(ui.cameraZoom.value) || 0) / 100;
-    var fitMode = currentFitMode();
+    var fitMode = currentPreviewFitMode();
     var pan = getPanValues();
     var cw = ui.viewfinder.clientWidth || 0;
     var ch = ui.viewfinder.clientHeight || 0;
@@ -651,12 +658,17 @@
       showToast("Camera tạm dừng khi thoát app. Bấm Bật camera để tiếp tục.", 4200);
       return;
     }
-    // Kick iOS WebKit compositor out of any squished video texture after scroll/background resume
+    // Kick iOS WebKit compositor cleanly while keeping all 4 edges & corners flush
     ui.camera._lastLayoutKey = "";
     ui.camera.style.transform = "none";
+    ui.camera.style.left = "0";
+    ui.camera.style.top = "0";
+    ui.camera.style.right = "0";
+    ui.camera.style.bottom = "0";
     ui.camera.style.width = "100%";
     ui.camera.style.height = "100%";
-    ui.camera.style.objectFit = currentFitMode();
+    ui.camera.style.borderRadius = "inherit";
+    ui.camera.style.objectFit = currentPreviewFitMode();
     if (ui.camera.paused && !exportRunning) {
       try {
         var playPromise = ui.camera.play();
