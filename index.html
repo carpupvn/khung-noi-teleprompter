@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=18">
+  <link rel="stylesheet" href="styles.css?v=19">
 </head>
 <body data-theme="sage">
   <div class="app-shell">
@@ -63,7 +63,7 @@
             <div class="stage-topline"><span class="camera-status" id="cameraStatus"><i></i> CAMERA TẮT</span><span class="ratio-pill" id="ratioPill">Gốc</span></div>
             <div class="stage-bottomline"><span class="ghost-label" id="ghostLabel" hidden><i></i> KHUNG CĂN TƯ THẾ</span><span class="replay-label" id="replayLabel" hidden><i></i> ĐANG PHÁT LẠI</span><span class="stage-hint" id="stageHint">Đặt điện thoại ngang tầm mắt</span></div>
           </div>
-          <div class="stage-foot"><span class="foot-tip"><span class="tip-icon">↗</span> Giữ mắt gần ống kính để khung hình tự nhiên hơn</span><span class="clip-count" id="clipCount">Chưa có lượt quay</span></div>
+          <div class="stage-foot"><span class="foot-tip"><span class="tip-icon" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.5 11.5 11.5 4.5M6 4.5h5.5V10"/></svg></span> Giữ mắt gần ống kính để khung hình tự nhiên hơn</span><span class="clip-count" id="clipCount">Chưa có lượt quay</span></div>
         </div>
         <section class="timeline-card" id="timelineCard" hidden>
           <div class="timeline-heading"><div><p class="eyebrow">NỐI LẠI LƯỢT QUAY</p><h2>Chọn điểm bắt đầu</h2></div><span class="timeline-time" id="timelineTime">00:00</span></div>
@@ -95,10 +95,10 @@
           <p class="transition-hint">Hòa tan hình &amp; làm mềm âm thanh giúp 2 lượt quay nối liền mạch, không bị khựng hay bụp tiếng.</p>
           <div class="timeline-actions"><div class="timeline-action-links"><button id="goToEnd" class="text-button" type="button">Về cuối video</button><button id="deleteLastClip" class="text-button danger-text-button" type="button">Xóa lượt cuối</button></div><span class="ghost-explainer"><span></span> Khung mờ là hình mẫu căn lại</span></div>
         </section>
-        <div class="small-note"><span class="note-symbol">✳</span><p><strong>Quay lại đoạn chưa ưng?</strong> Dừng video, chọn đúng thời điểm, chỉnh tư thế theo hình mờ rồi quay tiếp. Những giây phía sau điểm chọn sẽ được thay bằng lượt quay mới.</p></div>
+        <div class="small-note"><span class="note-symbol" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 2.2v11.6M3 5.1l10 5.8M13 5.1l-10 5.8"/></svg></span><p><strong>Quay lại đoạn chưa ưng?</strong> Dừng video, chọn đúng thời điểm, chỉnh tư thế theo hình mờ rồi quay tiếp. Những giây phía sau điểm chọn sẽ được thay bằng lượt quay mới.</p></div>
       </section>
       <aside class="control-panel control-panel-left">
-        <div class="panel-heading"><div><p class="eyebrow">BẢNG ĐIỀU KHIỂN</p><h2>Lời thoại & chạy chữ</h2></div><span class="panel-spark">✳</span></div>
+        <div class="panel-heading"><div><p class="eyebrow">BẢNG ĐIỀU KHIỂN</p><h2>Lời thoại & chạy chữ</h2></div><span class="panel-spark" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 2.2v11.6M3 5.1l10 5.8M13 5.1l-10 5.8"/></svg></span></div>
         <section class="script-section">
           <div class="section-label-row"><label class="section-label" for="scriptInput">Lời thoại</label><span class="autosave"><i></i> Tự lưu trên máy</span></div>
           <textarea id="scriptInput" spellcheck="false" placeholder="Dán hoặc viết lời thoại tại đây…">Chào bạn, cảm ơn bạn đã dành thời gian xem video này.
@@ -130,7 +130,7 @@ Khi sẵn sàng, mình bắt đầu thôi!</textarea>
         <label class="theme-control placement-control" for="promptPosition"><span>Vị trí lời thoại</span><select id="promptPosition" aria-label="Vị trí lời thoại"><option value="above">Phía trên video</option><option value="middle">Giữa video</option><option value="below">Phía dưới video</option></select></label>
       </aside>
       <aside class="control-panel control-panel-right">
-        <div class="panel-heading"><div><p class="eyebrow">BẢNG ĐIỀU KHIỂN</p><h2>Khung hình & hiển thị</h2></div><span class="panel-spark">✳</span></div>
+        <div class="panel-heading"><div><p class="eyebrow">BẢNG ĐIỀU KHIỂN</p><h2>Khung hình & hiển thị</h2></div><span class="panel-spark" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 2.2v11.6M3 5.1l10 5.8M13 5.1l-10 5.8"/></svg></span></div>
         <section class="tuning-section">
           <div class="tuning-row"><div class="tuning-copy"><label for="textOpacity">Độ trong của chữ</label><span>Giảm độ đậm khi cần</span></div><output id="textOpacityOutput">100%</output></div>
           <input id="textOpacity" type="range" min="35" max="100" value="100">
@@ -180,9 +180,9 @@ Khi sẵn sàng, mình bắt đầu thôi!</textarea>
         <div class="format-note"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg><p>Video xuất MP4 hoặc WebM tùy trình duyệt. HEIC là ảnh tĩnh, không phải định dạng video.</p></div>
       </aside>
     </main>
-    <footer class="footer"><span>KHUNG NÓI <i>·</i> Teleprompter cá nhân</span><span>Video và lời thoại được xử lý ngay trên thiết bị</span></footer>
+    <footer class="footer"><span>KHUNG NÓI <i>·</i> Teleprompter cá nhân <i>·</i> v19</span><span>Video và lời thoại được xử lý ngay trên thiết bị</span></footer>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=18"></script>
+  <script src="app.js?v=19"></script>
 </body>
 </html>

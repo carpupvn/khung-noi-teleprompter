@@ -59,7 +59,7 @@
   var scrollPosition = 0;
   var lastAppliedScrollTop = 0;
   var CALIBRATION_PACE_FACTOR = 0.72;
-  var PREFS_VERSION = 2;
+  var PREFS_VERSION = 3;
   var THEME_COLORS = { sage: "#f3f3ee", night: "#151a20", peach: "#fbf2ec" };
   var QUALITY_PRESETS = {
     cool: { maxLong: 960, fps: 24, recBps: 2200000, expBps: 3000000, outLong: 960 },
