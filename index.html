@@ -15,7 +15,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-  <link rel="stylesheet" href="styles.css?v=21">
+  <link rel="stylesheet" href="styles.css?v=23">
 </head>
 <body data-theme="sage">
   <div class="app-shell">
@@ -60,14 +60,47 @@
             </div>
             <img class="ghost-frame" id="ghostFrame" alt="Khung hình mờ để căn tư thế" hidden>
             <div class="stage-shade"></div>
-            <div class="stage-topline"><span class="camera-status" id="cameraStatus"><i></i> CAMERA TẮT</span><span class="ratio-pill" id="ratioPill">Gốc</span></div>
-            <div class="stage-bottomline"><span class="ghost-label" id="ghostLabel" hidden><i></i> KHUNG CĂN TƯ THẾ</span><span class="replay-label" id="replayLabel" hidden><i></i> ĐANG PHÁT LẠI</span><span class="stage-hint" id="stageHint">Đặt điện thoại ngang tầm mắt</span></div>
+            <div class="stage-topline">
+              <span class="camera-status" id="cameraStatus"><i></i> CAMERA TẮT</span>
+              <div class="stage-topline-right">
+                <button class="ghost-stage-button" id="ghostToggleStage" type="button" title="Bật/tắt bóng mờ để căn tư thế (phím G)" aria-label="Bật/tắt bóng mờ" aria-pressed="false">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="12" cy="12" r="4" class="ghost-icon-disc"/></svg>
+                  <span>Bóng mờ</span>
+                </button>
+                <button class="ghost-peek-button" id="ghostPeekButton" type="button" title="Nhấn giữ để xem camera thật (ẩn tạm bóng mờ)" aria-label="Nhấn giữ để xem camera thật không có bóng mờ" hidden>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></svg>
+                </button>
+                <span class="ratio-pill" id="ratioPill">Gốc</span>
+              </div>
+            </div>
+            <div class="stage-bottomline"><span class="ghost-label" id="ghostLabel" hidden><i></i> <span id="ghostLabelText">BÓNG MỜ CĂN HÌNH</span></span><span class="replay-label" id="replayLabel" hidden><i></i> ĐANG PHÁT LẠI</span><span class="stage-hint" id="stageHint">Đặt điện thoại ngang tầm mắt</span></div>
           </div>
           <div class="stage-foot"><span class="foot-tip"><span class="tip-icon" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.5 11.5 11.5 4.5M6 4.5h5.5V10"/></svg></span> Giữ mắt gần ống kính để khung hình tự nhiên hơn</span><span class="clip-count" id="clipCount">Chưa có lượt quay</span></div>
         </div>
+        <section class="ghost-card" id="ghostCard" aria-labelledby="ghostCardHeading">
+          <div class="ghost-card-heading">
+            <div><p class="eyebrow">KHỚP HÌNH KHI QUAY LẠI</p><h2 id="ghostCardHeading">Bóng mờ căn tư thế</h2></div>
+            <button class="ghost-switch" id="ghostSwitch" type="button" role="switch" aria-checked="true" aria-label="Bật bóng mờ"><span></span></button>
+          </div>
+          <p class="ghost-card-help">Bóng mờ phủ khung hình cũ lên camera trực tiếp để bạn chỉnh vị trí, tư thế khớp hình trước. <strong>Bóng mờ chỉ hiện trên màn hình, không dính vào video quay.</strong></p>
+          <div class="ghost-source-actions">
+            <button class="ghost-source-button" id="ghostFromVideo" type="button" disabled>Lấy khung từ video đã quay</button>
+            <button class="ghost-source-button secondary" id="ghostUploadButton" type="button">Chọn ảnh mẫu từ máy</button>
+            <input id="ghostImageInput" type="file" accept="image/*" hidden>
+          </div>
+          <div class="ghost-opacity-row"><label for="ghostOpacity">Độ đậm bóng mờ</label><output id="ghostOpacityOutput">42%</output></div>
+          <input id="ghostOpacity" class="ghost-opacity-slider" type="range" min="10" max="85" value="42" aria-label="Độ đậm bóng mờ">
+          <div class="ghost-opacity-row"><label for="ghostBlur">Độ nhòe bóng (blur)</label><output id="ghostBlurOutput">3 px</output></div>
+          <input id="ghostBlur" class="ghost-opacity-slider" type="range" min="0" max="20" value="3" aria-label="Độ nhòe bóng mờ">
+          <div class="ghost-checks">
+            <label class="ghost-check-row" for="ghostKeepRecording"><input id="ghostKeepRecording" type="checkbox" checked><span>Giữ bóng mờ trên màn hình khi đang quay</span></label>
+            <label class="ghost-check-row" id="ghostFlipRow" for="ghostFlipImage" hidden><input id="ghostFlipImage" type="checkbox"><span>Lật ngang ảnh mẫu</span></label>
+          </div>
+          <div class="ghost-card-footer"><span class="ghost-source-status" id="ghostSourceStatus">Chưa có bóng mờ — hãy lấy khung từ video hoặc chọn ảnh mẫu.</span><span class="ghost-key-hint">Phím <kbd>G</kbd></span></div>
+        </section>
         <section class="timeline-card" id="timelineCard" hidden>
           <div class="timeline-heading"><div><p class="eyebrow">NỐI LẠI LƯỢT QUAY</p><h2>Chọn điểm bắt đầu</h2></div><span class="timeline-time" id="timelineTime">00:00</span></div>
-          <p class="timeline-help">Kéo để chọn vị trí hoặc bấm Phát lại (kèm tiếng) để nghe xem đã nói tới đâu. Khi tạm dừng, khung hình tại đó sẽ hiện mờ để bạn căn tư thế quay tiếp.</p>
+          <p class="timeline-help">Kéo để chọn vị trí hoặc bấm Phát lại (kèm tiếng) để nghe xem đã nói tới đâu. Khi tạm dừng, bóng mờ tại điểm đó sẽ hiện để bạn căn tư thế; bóng mờ được giữ nguyên cả khi bấm Ghi hình quay tiếp.</p>
           <input id="timelineSlider" type="range" min="0" max="0" value="0" step="0.05" aria-label="Chọn điểm nối trên video">
           <div class="timeline-scale"><span>Đầu video</span><span id="timelineEnd">00:00</span></div>
           <div class="replay-controls" role="group" aria-label="Điều khiển phát lại video đã quay">
@@ -81,8 +114,6 @@
             <button id="replayBack" class="replay-secondary-button" type="button" title="Lùi 3 giây và phát lại">↺ -3s</button>
             <button id="replayFromStart" class="replay-secondary-button" type="button" title="Phát lại từ đầu video">Từ đầu</button>
           </div>
-          <div class="ghost-opacity-row"><label for="ghostOpacity">Độ mờ khung căn</label><output id="ghostOpacityOutput">42%</output></div>
-          <input id="ghostOpacity" class="ghost-opacity-slider" type="range" min="10" max="85" value="42" aria-label="Độ mờ khung hình căn tư thế">
           <label class="transition-control" for="transitionStyle">
             <span>Chuyển cảnh nối đoạn</span>
             <select id="transitionStyle" aria-label="Hiệu ứng chuyển cảnh giữa các lượt quay">
@@ -93,9 +124,9 @@
             </select>
           </label>
           <p class="transition-hint">Hòa tan hình &amp; làm mềm âm thanh giúp 2 lượt quay nối liền mạch, không bị khựng hay bụp tiếng.</p>
-          <div class="timeline-actions"><div class="timeline-action-links"><button id="goToEnd" class="text-button" type="button">Về cuối video</button><button id="deleteLastClip" class="text-button danger-text-button" type="button">Xóa lượt cuối</button></div><span class="ghost-explainer"><span></span> Khung mờ là hình mẫu căn lại</span></div>
+          <div class="timeline-actions"><div class="timeline-action-links"><button id="goToEnd" class="text-button" type="button">Về cuối video</button><button id="deleteLastClip" class="text-button danger-text-button" type="button">Xóa lượt cuối</button></div><span class="ghost-explainer"><span></span> Bóng mờ không dính vào video xuất ra</span></div>
         </section>
-        <div class="small-note"><span class="note-symbol" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 2.2v11.6M3 5.1l10 5.8M13 5.1l-10 5.8"/></svg></span><p><strong>Quay lại đoạn chưa ưng?</strong> Dừng video, chọn đúng thời điểm, chỉnh tư thế theo hình mờ rồi quay tiếp. Những giây phía sau điểm chọn sẽ được thay bằng lượt quay mới.</p></div>
+        <div class="small-note"><span class="note-symbol" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 2.2v11.6M3 5.1l10 5.8M13 5.1l-10 5.8"/></svg></span><p><strong>Quay lại đoạn chưa ưng?</strong> Dừng video, chọn đúng thời điểm, chỉnh tư thế theo bóng mờ rồi quay tiếp. Những giây phía sau điểm chọn sẽ được thay bằng lượt quay mới.</p></div>
       </section>
       <aside class="control-panel control-panel-left">
         <div class="panel-heading"><div><p class="eyebrow">BẢNG ĐIỀU KHIỂN</p><h2>Lời thoại & chạy chữ</h2></div><span class="panel-spark" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 2.2v11.6M3 5.1l10 5.8M13 5.1l-10 5.8"/></svg></span></div>
@@ -180,9 +211,9 @@ Khi sẵn sàng, mình bắt đầu thôi!</textarea>
         <div class="format-note"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></svg><p>Video xuất MP4 hoặc WebM tùy trình duyệt. HEIC là ảnh tĩnh, không phải định dạng video.</p></div>
       </aside>
     </main>
-    <footer class="footer"><span>RUNNYSCRIPT <i>·</i> Teleprompter cá nhân <i>·</i> v22</span><span>Video và lời thoại được xử lý ngay trên thiết bị</span></footer>
+    <footer class="footer"><span>RUNNYSCRIPT <i>·</i> Teleprompter cá nhân <i>·</i> v23</span><span>Video và lời thoại được xử lý ngay trên thiết bị</span></footer>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="app.js?v=22"></script>
+  <script src="app.js?v=23"></script>
 </body>
 </html>

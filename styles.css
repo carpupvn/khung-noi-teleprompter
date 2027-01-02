@@ -1153,3 +1153,315 @@ body[data-theme="peach"] .replay-secondary-button:hover:not(:disabled) {
     padding-bottom: 84px;
   }
 }
+
+/* Ghost overlay ("bóng mờ") alignment controls */
+.ghost-frame {
+  transform-origin: center center;
+  transition: opacity .12s ease;
+  will-change: opacity, filter;
+}
+.stage-bottomline { gap: 8px; }
+.ghost-label { flex: none; }
+.stage-hint { min-width: 0; text-align: right; }
+.viewfinder.is-ghost-peeking .ghost-frame,
+.viewfinder.is-ghost-peeking .ghost-label {
+  opacity: 0 !important;
+  transition: none !important;
+}
+body.is-exporting .ghost-frame,
+body.is-exporting .ghost-label {
+  display: none !important;
+}
+.stage-topline-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.ghost-stage-button,
+.ghost-peek-button {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 27px;
+  padding: 0 8px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 7px;
+  color: rgba(245,247,251,.92);
+  background: rgba(12,16,22,.72);
+  font: 700 9px/1 "Manrope", sans-serif;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+.ghost-stage-button svg,
+.ghost-peek-button svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ghost-stage-button .ghost-icon-disc {
+  fill: currentColor;
+  stroke: none;
+  opacity: .38;
+}
+.ghost-stage-button:hover,
+.ghost-peek-button:hover {
+  background: rgba(28,34,44,.88);
+  border-color: rgba(244,178,126,.5);
+}
+.ghost-stage-button.is-active {
+  color: #2c1f13;
+  border-color: rgba(244,178,126,.85);
+  background: #f4b27e;
+}
+.ghost-stage-button.is-active .ghost-icon-disc { opacity: .55; }
+.ghost-peek-button {
+  width: 27px;
+  padding: 0;
+}
+.ghost-peek-button:active {
+  color: #2c1f13;
+  background: #f4b27e;
+  border-color: #f4b27e;
+}
+
+.ghost-card {
+  width: min(100%, 560px);
+  margin: 12px auto 0;
+  padding: 14px 16px 13px;
+  border: 1px solid rgba(172,111,74,.22);
+  border-radius: 13px;
+  color: #4a5547;
+  background: linear-gradient(145deg, rgba(255,253,248,.98), rgba(247,246,239,.98));
+  box-shadow: 0 8px 24px rgba(39,42,31,.045);
+}
+.ghost-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ghost-card-heading .eyebrow {
+  margin-bottom: 5px;
+  color: #aa6d4d;
+}
+.ghost-card-heading h2 {
+  margin: 0;
+  color: #263026;
+  font: 700 16px/1.2 "Manrope", sans-serif;
+  letter-spacing: -.4px;
+}
+.ghost-card-help {
+  margin: 8px 0 0;
+  color: #687166;
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+.ghost-card-help strong {
+  color: #4c5a44;
+  font-weight: 700;
+}
+.ghost-switch {
+  flex: none;
+  position: relative;
+  width: 42px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #d5dbd1;
+  cursor: pointer;
+  transition: background .18s ease;
+}
+.ghost-switch span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(0,0,0,.2);
+  transition: transform .18s ease;
+}
+.ghost-switch.is-on,
+.ghost-switch[aria-checked="true"] {
+  background: #7a9c67;
+}
+.ghost-switch.is-on span,
+.ghost-switch[aria-checked="true"] span {
+  transform: translateX(18px);
+}
+.ghost-source-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 11px;
+}
+.ghost-source-button {
+  flex: 1 1 170px;
+  min-height: 35px;
+  padding: 0 11px;
+  border: 1px solid rgba(122,156,103,.32);
+  border-radius: 9px;
+  color: #354730;
+  background: #eaf1e4;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+}
+.ghost-source-button:hover:not(:disabled) {
+  background: #dfead6;
+  border-color: rgba(108,145,88,.5);
+}
+.ghost-source-button.secondary {
+  border-color: rgba(108,115,100,.2);
+  color: #4c5648;
+  background: rgba(255,255,255,.78);
+}
+.ghost-source-button.secondary:hover:not(:disabled) {
+  background: #fff;
+  border-color: rgba(172,111,74,.4);
+}
+.ghost-source-button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+.ghost-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 11px;
+}
+.ghost-check-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #53604e;
+  font-size: 11px;
+  cursor: pointer;
+}
+.ghost-check-row input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #7a9c67;
+  cursor: pointer;
+}
+.ghost-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(60,70,54,.09);
+}
+.ghost-source-status {
+  color: #767f73;
+  font-size: 10px;
+  line-height: 1.35;
+}
+.ghost-key-hint {
+  flex: none;
+  color: #8a9287;
+  font-size: 9px;
+}
+.ghost-key-hint kbd {
+  padding: 2px 5px;
+  border: 1px solid rgba(60,70,54,.16);
+  border-radius: 4px;
+  color: #5b6658;
+  background: rgba(255,255,255,.8);
+  font: 700 9px/1 "Manrope", sans-serif;
+}
+
+body[data-theme="night"] .ghost-card {
+  border-color: rgba(230,160,120,.2);
+  background: #20262d;
+  box-shadow: none;
+}
+body[data-theme="night"] .ghost-card-heading .eyebrow { color: #e6a078; }
+body[data-theme="night"] .ghost-card-heading h2 { color: #e5ebe2; }
+body[data-theme="night"] .ghost-card-help { color: #a7b0a4; }
+body[data-theme="night"] .ghost-card-help strong { color: #d0dcc6; }
+body[data-theme="night"] .ghost-source-button {
+  border-color: rgba(155,183,131,.25);
+  color: #d1e0c1;
+  background: #2a332a;
+}
+body[data-theme="night"] .ghost-source-button:hover:not(:disabled) { background: #323d31; }
+body[data-theme="night"] .ghost-source-button.secondary {
+  border-color: rgba(230,238,226,.12);
+  color: #d2dbce;
+  background: #292f36;
+}
+body[data-theme="night"] .ghost-source-button.secondary:hover:not(:disabled) { background: #313840; }
+body[data-theme="night"] .ghost-check-row { color: #b6c0b2; }
+body[data-theme="night"] .ghost-check-row input { accent-color: #9bb783; }
+body[data-theme="night"] .ghost-switch { background: #3a424b; }
+body[data-theme="night"] .ghost-switch.is-on,
+body[data-theme="night"] .ghost-switch[aria-checked="true"] { background: #8aab74; }
+body[data-theme="night"] .ghost-card-footer { border-top-color: rgba(230,238,226,.08); }
+body[data-theme="night"] .ghost-source-status,
+body[data-theme="night"] .ghost-key-hint { color: #9aa595; }
+body[data-theme="night"] .ghost-key-hint kbd {
+  border-color: rgba(230,238,226,.14);
+  color: #c6d1bf;
+  background: #171c22;
+}
+
+body[data-theme="peach"] .ghost-card {
+  border-color: rgba(171,101,73,.2);
+  background: #fff8f3;
+}
+body[data-theme="peach"] .ghost-card-heading .eyebrow { color: #a45442; }
+body[data-theme="peach"] .ghost-card-heading h2 { color: #332a27; }
+body[data-theme="peach"] .ghost-card-help { color: #786a61; }
+body[data-theme="peach"] .ghost-card-help strong { color: #7c4534; }
+body[data-theme="peach"] .ghost-source-button {
+  border-color: rgba(164,91,67,.24);
+  color: #7d4735;
+  background: #fff1e8;
+}
+body[data-theme="peach"] .ghost-source-button:hover:not(:disabled) { background: #fce6d9; }
+body[data-theme="peach"] .ghost-source-button.secondary {
+  border-color: rgba(126,75,56,.15);
+  color: #6b4e42;
+  background: #fffdfb;
+}
+body[data-theme="peach"] .ghost-check-row { color: #76594d; }
+body[data-theme="peach"] .ghost-check-row input { accent-color: #b36248; }
+body[data-theme="peach"] .ghost-switch.is-on,
+body[data-theme="peach"] .ghost-switch[aria-checked="true"] { background: #bb624b; }
+body[data-theme="peach"] .ghost-card-footer { border-top-color: rgba(126,75,56,.1); }
+body[data-theme="peach"] .ghost-source-status,
+body[data-theme="peach"] .ghost-key-hint { color: #8d7568; }
+body[data-theme="peach"] .ghost-key-hint kbd {
+  border-color: rgba(126,75,56,.16);
+  color: #7d5646;
+  background: #fffdfb;
+}
+
+@media (max-width: 760px) {
+  .ghost-card { width: 100%; padding: 12px 14px; }
+  .ghost-card-heading h2 { font-size: 15px; }
+  .ghost-source-button { min-height: 40px; }
+  .ghost-peek-button { height: 27px; }
+}
+@media (max-width: 420px) {
+  .ghost-stage-button { padding: 0 6px; font-size: 8px; }
+  .camera-status { padding: 6px 7px; font-size: 7px; }
+  .ratio-pill { font-size: 8px; padding: 6px 7px; }
+}

@@ -23,6 +23,13 @@
     cropPanX: $("cropPanX"), cropPanY: $("cropPanY"),
     cropPanXOutput: $("cropPanXOutput"), cropPanYOutput: $("cropPanYOutput"),
     ghostOpacity: $("ghostOpacity"), ghostOpacityOutput: $("ghostOpacityOutput"),
+    ghostBlur: $("ghostBlur"), ghostBlurOutput: $("ghostBlurOutput"),
+    ghostSwitch: $("ghostSwitch"), ghostToggleStage: $("ghostToggleStage"),
+    ghostPeekButton: $("ghostPeekButton"), ghostFromVideo: $("ghostFromVideo"),
+    ghostUploadButton: $("ghostUploadButton"), ghostImageInput: $("ghostImageInput"),
+    ghostKeepRecording: $("ghostKeepRecording"), ghostFlipRow: $("ghostFlipRow"),
+    ghostFlipImage: $("ghostFlipImage"), ghostSourceStatus: $("ghostSourceStatus"),
+    ghostLabelText: $("ghostLabelText"),
     panelOpacity: $("panelOpacity"), panelOpacityControl: $("panelOpacityControl"),
     opacityOutput: $("opacityOutput"), themeSelect: $("themeSelect"),
     scrollPlay: $("scrollPlay"), scrollPlayText: $("scrollPlayText"),
@@ -53,6 +60,13 @@
   var clips = [];
   var selectedTime = null;
   var ghostRequest = 0;
+  var ghostManualOff = false;
+  var ghostCacheUrl = "";
+  var ghostSourceMode = "video";
+  var ghostLastTime = 0;
+  var ghostCustomImage = null;
+  var ghostPeekActive = false;
+  var ghostScrubTimer = null;
   var scrollRunning = false;
   var scrollFrame = null;
   var lastScrollTick = 0;
@@ -148,6 +162,8 @@
         cropPanX: ui.cropPanX ? ui.cropPanX.value : "0",
         cropPanY: ui.cropPanY ? ui.cropPanY.value : "0",
         panelOpacity: ui.panelOpacity.value, ghostOpacity: ui.ghostOpacity.value,
+        ghostBlur: ui.ghostBlur ? ui.ghostBlur.value : "3",
+        ghostKeepRecording: !ui.ghostKeepRecording || ui.ghostKeepRecording.checked,
         format: ui.format.value, lastFixedFormat: lastFixedFormat,
         videoQuality: ui.videoQuality ? ui.videoQuality.value : "balanced",
         theme: ui.themeSelect.value, promptPosition: ui.promptPosition.value,
@@ -697,7 +713,7 @@
     }
     ui.promptLive.style.color = ui.textColor.value;
     ui.promptLive.style.opacity = String(Number(ui.textOpacity.value) / 100);
-    ui.ghostFrame.style.opacity = String(Number(ui.ghostOpacity.value) / 100);
+    applyGhostAppearance();
     applyLiveCameraLayout();
     ui.textOpacityOutput.textContent = ui.textOpacity.value + "%";
     ui.cameraZoomOutput.textContent = ui.cameraZoom.value + "%";
@@ -710,7 +726,6 @@
     ui.leadSpaceOutput.textContent = ui.leadSpace.value + "%";
     ui.textSizeOutput.textContent = ui.textSize.value + " px";
     ui.textWidthOutput.textContent = ui.textWidth.value + "%";
-    ui.ghostOpacityOutput.textContent = ui.ghostOpacity.value + "%";
     ui.opacityOutput.textContent = ui.panelOpacity.value + "%";
     if (!skipMeasure) {
       updatePromptSpacing();
@@ -728,6 +743,7 @@
     ui.recordButton.disabled = !isLive || exportRunning;
     ui.combinedButton.disabled = !isLive || exportRunning;
     if (ui.stopCameraButton) ui.stopCameraButton.hidden = !isLive;
+    syncGhostOverlay();
   }
 
   function stopCamera() {
@@ -956,6 +972,7 @@
       selectedTime = null;
       ui.recordClock.textContent = "00:00";
     }
+    syncGhostOverlay();
   }
 
   function drawCover(ctx, video, width, height, mirrored, zoom, fitMode, skipBackground, panX, panY) {
@@ -1039,11 +1056,14 @@
     try {
       await waitForVideo(video);
       if (requestId !== ghostRequest) return "";
-      var sourceTime = Math.min(location.sourceTime, Math.max(0, location.clip.end - 0.05));
+      var maxSource = Number.isFinite(video.duration) && video.duration > 0
+        ? Math.max(0, video.duration - 0.06)
+        : Math.max(0, location.clip.end - 0.05);
+      var sourceTime = Math.max(0, Math.min(location.sourceTime, maxSource));
       await seekVideo(video, sourceTime);
       if (requestId !== ghostRequest) return "";
       var ratio = getEffectiveRatio();
-      var width = 540;
+      var width = ratio >= 1 ? 640 : 480;
       var height = Math.max(2, Math.round(width / ratio));
       var canvas = document.createElement("canvas");
       canvas.width = width;
@@ -1058,7 +1078,7 @@
         location.clip.panX || 0,
         location.clip.panY || 0
       );
-      return canvas.toDataURL("image/jpeg", 0.78);
+      return canvas.toDataURL("image/jpeg", 0.8);
     } finally {
       video.removeAttribute("src");
       video.load();
@@ -1066,31 +1086,230 @@
     }
   }
 
-  async function updateGhost(time) {
-    if (!clips.length) return;
+  function ghostKeepOnRecord() {
+    return !ui.ghostKeepRecording || ui.ghostKeepRecording.checked;
+  }
+
+  function applyGhostAppearance() {
+    var blur = ui.ghostBlur ? (Number(ui.ghostBlur.value) || 0) : 0;
+    blur = Math.max(0, Math.min(20, blur));
+    ui.ghostFrame.style.opacity = String(Number(ui.ghostOpacity.value) / 100);
+    ui.ghostFrame.style.filter = blur > 0 ? "blur(" + blur + "px)" : "none";
+    // Slight overscale so blurred edges stay flush instead of showing a faint halo border
+    ui.ghostFrame.style.transform = blur > 0 ? "scale(" + (1 + blur * 0.006).toFixed(4) + ")" : "none";
+    ui.ghostOpacityOutput.textContent = ui.ghostOpacity.value + "%";
+    if (ui.ghostBlurOutput) ui.ghostBlurOutput.textContent = blur + " px";
+  }
+
+  function canDisplayGhost() {
+    if (!cameraStream) return false;
+    if (!ui.ghostFrame.getAttribute("src")) return false;
+    if (ghostManualOff) return false;
+    if (recorder && !ghostKeepOnRecord()) return false;
+    return true;
+  }
+
+  function syncGhostOverlay(options) {
+    var opts = options || {};
+    var show = canDisplayGhost();
+    ui.ghostFrame.hidden = !show;
+    ui.ghostLabel.hidden = !show;
+    ui.viewfinder.classList.toggle("is-ghost-peeking", !!(ghostPeekActive && show));
+    var switchOn = !ghostManualOff;
+    if (ui.ghostSwitch) {
+      ui.ghostSwitch.setAttribute("aria-checked", switchOn ? "true" : "false");
+      ui.ghostSwitch.classList.toggle("is-on", switchOn);
+    }
+    if (ui.ghostToggleStage) {
+      ui.ghostToggleStage.classList.toggle("is-active", show);
+      ui.ghostToggleStage.setAttribute("aria-pressed", show ? "true" : "false");
+    }
+    if (ui.ghostPeekButton) ui.ghostPeekButton.hidden = !show;
+    if (ui.ghostFlipRow) ui.ghostFlipRow.hidden = !(ghostSourceMode === "image" && ghostCustomImage);
+    if (ui.ghostFromVideo) ui.ghostFromVideo.disabled = clips.length === 0;
+    if (ui.ghostLabelText) {
+      if (ghostSourceMode === "image") ui.ghostLabelText.textContent = "BÓNG MỜ · ẢNH MẪU";
+      else if (recorder) ui.ghostLabelText.textContent = "BÓNG MỜ · MÀN HÌNH";
+      else ui.ghostLabelText.textContent = "BÓNG MỜ CĂN HÌNH";
+    }
+    if (ui.ghostSourceStatus) {
+      var hasImage = !!(ui.ghostFrame.getAttribute("src") || ghostCacheUrl);
+      if (ghostSourceMode === "image" && ghostCustomImage) {
+        ui.ghostSourceStatus.textContent = "Nguồn: ảnh mẫu tải lên" + (ghostManualOff ? " (đang tắt)" : "");
+      } else if (hasImage) {
+        ui.ghostSourceStatus.textContent = "Nguồn: video đã quay tại " + formatTime(ghostLastTime) + (ghostManualOff ? " (đang tắt)" : "");
+      } else {
+        ui.ghostSourceStatus.textContent = "Chưa có bóng mờ — lấy khung từ video đã quay hoặc chọn ảnh mẫu.";
+      }
+    }
+    if (opts.updateHint && !recorder) {
+      if (show) ui.stageHint.textContent = "Căn tư thế theo bóng mờ";
+      else if (!replayRunning) ui.stageHint.textContent = "Đặt điện thoại ngang tầm mắt";
+    }
+  }
+
+  function currentGhostVideoTime() {
+    if (recorder && recordingCut !== null) return Math.max(0, recordingCut - 0.06);
+    if (selectedTime !== null) return Math.max(0, selectedTime - 0.06);
+    return Math.max(0, totalDuration() - 0.06);
+  }
+
+  async function updateGhost(time, options) {
+    var opts = options || {};
+    ghostLastTime = Math.max(0, Number(time) || 0);
+    if (!clips.length) {
+      syncGhostOverlay(opts);
+      return;
+    }
+    if (ghostSourceMode === "image" && ghostCustomImage && !opts.force) {
+      syncGhostOverlay(opts);
+      return;
+    }
+    if (ghostManualOff && !opts.forceCache) {
+      syncGhostOverlay(opts);
+      return;
+    }
     var request = ++ghostRequest;
+    if (!opts.silent) ui.stageHint.textContent = "Đang lấy bóng mờ từ video…";
     try {
-      ui.stageHint.textContent = "Đang chọn khung hình…";
-      var dataUrl = await makeGhost(time, request);
+      var dataUrl = await makeGhost(ghostLastTime, request);
       if (request !== ghostRequest) return;
       if (dataUrl) {
+        ghostCacheUrl = dataUrl;
+        ghostSourceMode = "video";
+        ghostCustomImage = null;
         ui.ghostFrame.src = dataUrl;
-        ui.ghostFrame.hidden = false;
-        ui.ghostLabel.hidden = false;
-        ui.stageHint.textContent = "Căn tư thế theo khung hình mờ";
+        applyGhostAppearance();
+        syncGhostOverlay({ updateHint: !opts.silent });
+      } else {
+        syncGhostOverlay({ updateHint: !opts.silent });
       }
     } catch (error) {
       if (request === ghostRequest) {
-        ui.stageHint.textContent = "Điểm quay đã chọn";
-        showToast("Không tạo được ảnh căn tư thế ở thời điểm này.");
+        syncGhostOverlay({ updateHint: true });
+        if (!opts.silent) showToast("Không tạo được bóng mờ ở thời điểm này. Hãy thử điểm khác hoặc chọn ảnh mẫu.");
       }
     }
   }
 
-  function hideGhost() {
-    ghostRequest += 1;
+  function renderCustomGhostImage() {
+    if (!ghostCustomImage) return;
+    var ratio = getEffectiveRatio();
+    var width = ratio >= 1 ? 640 : 480;
+    var height = Math.max(2, Math.round(width / ratio));
+    var canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    var ctx = canvas.getContext("2d");
+    var sourceW = ghostCustomImage.naturalWidth || width;
+    var sourceH = ghostCustomImage.naturalHeight || height;
+    var rect = computeFrameRect(sourceW, sourceH, width, height, 1, "contain", 0, 0);
+    var flip = !!(ui.ghostFlipImage && ui.ghostFlipImage.checked);
+    ctx.fillStyle = "#12161f";
+    ctx.fillRect(0, 0, width, height);
+    ctx.save();
+    if (flip) {
+      ctx.translate(width, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(ghostCustomImage, width - rect.x - rect.width, rect.y, rect.width, rect.height);
+    } else {
+      ctx.drawImage(ghostCustomImage, rect.x, rect.y, rect.width, rect.height);
+    }
+    ctx.restore();
+    ghostCacheUrl = canvas.toDataURL("image/jpeg", 0.86);
+    ghostSourceMode = "image";
+    ui.ghostFrame.src = ghostCacheUrl;
+    applyGhostAppearance();
+  }
+
+  function loadCustomGhostImage(file) {
+    if (!file) return;
+    if (file.type && file.type.indexOf("image/") !== 0) {
+      showToast("Vui lòng chọn tệp hình ảnh (JPG, PNG…).");
+      return;
+    }
+    var reader = new FileReader();
+    reader.onerror = function () { showToast("Không đọc được ảnh mẫu này."); };
+    reader.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        ghostCustomImage = img;
+        ghostSourceMode = "image";
+        ghostManualOff = false;
+        ghostPeekActive = false;
+        ghostRequest += 1;
+        renderCustomGhostImage();
+        syncGhostOverlay({ updateHint: true });
+        if (cameraStream) showToast("Đã phủ ảnh mẫu lên camera để bạn căn bóng mờ.", 2600);
+        else showToast("Đã lưu ảnh mẫu. Hãy bấm 'Bật camera' để căn bóng mờ.", 3200);
+      };
+      img.onerror = function () { showToast("Định dạng ảnh này trình duyệt chưa đọc được."); };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function setGhostEnabled(on) {
+    if (on) {
+      ghostManualOff = false;
+      ghostPeekActive = false;
+      if (!cameraStream) {
+        syncGhostOverlay({ updateHint: true });
+        showToast("Hãy bật camera để căn bóng mờ trực tiếp với hình thật.", 3200);
+      } else if (ghostSourceMode === "image" && ghostCustomImage) {
+        renderCustomGhostImage();
+        syncGhostOverlay({ updateHint: true });
+      } else if (ghostCacheUrl) {
+        if (ui.ghostFrame.getAttribute("src") !== ghostCacheUrl) ui.ghostFrame.src = ghostCacheUrl;
+        syncGhostOverlay({ updateHint: true });
+        if (clips.length) updateGhost(currentGhostVideoTime(), { silent: true });
+      } else if (clips.length) {
+        updateGhost(currentGhostVideoTime(), { updateHint: true });
+      } else {
+        syncGhostOverlay({ updateHint: true });
+        showToast("Quay một đoạn rồi kéo timeline chọn điểm nối, hoặc bấm 'Chọn ảnh mẫu từ máy'.", 3600);
+      }
+    } else {
+      ghostManualOff = true;
+      ghostPeekActive = false;
+      window.clearTimeout(ghostScrubTimer);
+      ghostRequest += 1;
+      syncGhostOverlay({ updateHint: true });
+    }
+    scheduleSavePreferences();
+  }
+
+  function toggleGhostFromUi() {
+    if (ui.ghostFrame.hidden) setGhostEnabled(true);
+    else setGhostEnabled(false);
+  }
+
+  function refreshGhostForLayoutChange() {
+    if (ghostSourceMode === "image" && ghostCustomImage) {
+      renderCustomGhostImage();
+      syncGhostOverlay();
+    } else if (!ghostManualOff && clips.length) {
+      updateGhost(currentGhostVideoTime(), { silent: true });
+    } else {
+      syncGhostOverlay();
+    }
+  }
+
+  function clearVideoGhostCache() {
+    if (ghostSourceMode !== "video") return;
+    ghostCacheUrl = "";
+    ui.ghostFrame.removeAttribute("src");
     ui.ghostFrame.hidden = true;
     ui.ghostLabel.hidden = true;
+    syncGhostOverlay();
+  }
+
+  function hideGhost() {
+    ghostRequest += 1;
+    window.clearTimeout(ghostScrubTimer);
+    ui.ghostFrame.hidden = true;
+    ui.ghostLabel.hidden = true;
+    ui.viewfinder.classList.remove("is-ghost-peeking");
     if (!replayRunning) ui.stageHint.textContent = "Đặt điện thoại ngang tầm mắt";
   }
 
@@ -1149,10 +1368,14 @@
     if (ui.replayLabel) ui.replayLabel.hidden = true;
     syncReplayButton();
     syncWakeLock();
-    if (wasRunning && opts.showGhost !== false && clips.length && selectedTime !== null) {
-      updateGhost(Math.max(0, selectedTime - 0.03));
-    } else if (!clips.length || opts.hideHint) {
-      ui.stageHint.textContent = ui.ghostFrame.hidden ? "Đặt điện thoại ngang tầm mắt" : "Căn tư thế theo khung hình mờ";
+    if (wasRunning && opts.showGhost !== false && clips.length && selectedTime !== null && !ghostManualOff) {
+      updateGhost(Math.max(0, selectedTime - 0.05), { silent: true });
+    } else if (!clips.length) {
+      clearVideoGhostCache();
+      if (opts.hideHint || ghostSourceMode !== "image") ui.stageHint.textContent = "Đặt điện thoại ngang tầm mắt";
+    } else {
+      syncGhostOverlay();
+      if (opts.hideHint) ui.stageHint.textContent = ui.ghostFrame.hidden ? "Đặt điện thoại ngang tầm mắt" : "Căn tư thế theo bóng mờ";
     }
   }
 
@@ -1472,7 +1695,18 @@
     stopReplay({ showGhost: false, hideHint: true });
     recordingCut = selectedTime !== null && clips.length ? selectedTime : null;
     selectedTime = null;
-    hideGhost();
+    if (!ghostManualOff && cameraStream) {
+      if (ghostSourceMode === "image" && ghostCustomImage) {
+        renderCustomGhostImage();
+      } else if (recordingCut !== null && clips.length) {
+        // Keep the frame right before the cut on screen so posture stays aligned while re-shooting
+        updateGhost(Math.max(0, recordingCut - 0.06), { silent: true, force: true });
+      } else if (!ui.ghostFrame.getAttribute("src") && clips.length) {
+        updateGhost(currentGhostVideoTime(), { silent: true });
+      }
+    } else {
+      hideGhost();
+    }
     recordingChunks = [];
     try {
       var recQuality = getQualityPreset();
@@ -1519,7 +1753,10 @@
         selectedTime = savedClip || cutTime === null ? end : Math.min(cutTime, end);
         ui.timelineSlider.value = String(selectedTime);
         ui.timelineTime.textContent = formatTime(selectedTime);
-        updateGhost(Math.max(0, selectedTime - 0.06));
+        if (ghostSourceMode === "image" && ghostCustomImage) syncGhostOverlay();
+        else updateGhost(Math.max(0, selectedTime - 0.06), { silent: true });
+      } else {
+        clearVideoGhostCache();
       }
       if (!savedClip) showToast("Lượt quay quá ngắn nên chưa được lưu.");
     };
@@ -1827,7 +2064,7 @@
       document.body.classList.remove("is-exporting");
       ui.exportButton.querySelector("span").textContent = "Lưu video";
       ui.recordCaption.textContent = scrollRunning ? "Chữ vẫn đang chạy" : "Không tự chạy chữ";
-      ui.stageHint.textContent = ui.ghostFrame.hidden ? "Đặt điện thoại ngang tầm mắt" : "Căn tư thế theo khung hình mờ";
+      syncGhostOverlay({ updateHint: true });
       ui.recordButton.disabled = !cameraStream;
       ui.combinedButton.disabled = !cameraStream;
       updateTimeline();
@@ -2048,6 +2285,12 @@
       }
       if (saved.panelOpacity) ui.panelOpacity.value = saved.panelOpacity;
       if (saved.ghostOpacity !== undefined && saved.ghostOpacity !== null) ui.ghostOpacity.value = saved.ghostOpacity;
+      if (ui.ghostBlur && saved.ghostBlur !== undefined && saved.ghostBlur !== null && isFinite(Number(saved.ghostBlur))) {
+        ui.ghostBlur.value = String(Math.max(0, Math.min(20, Number(saved.ghostBlur))));
+      }
+      if (ui.ghostKeepRecording && typeof saved.ghostKeepRecording === "boolean") {
+        ui.ghostKeepRecording.checked = saved.ghostKeepRecording;
+      }
       if (["sage", "night", "peach"].indexOf(saved.theme) !== -1) ui.themeSelect.value = saved.theme;
       if (["above", "middle", "below"].indexOf(saved.promptPosition) !== -1) ui.promptPosition.value = saved.promptPosition;
       if (["vi", "en"].indexOf(saved.calibrationLanguage) !== -1) ui.calibrationLanguage.value = saved.calibrationLanguage;
@@ -2087,7 +2330,7 @@
       }
       resizeStage();
       renderPrompt();
-      if (!ui.ghostFrame.hidden && selectedTime !== null) updateGhost(Math.max(0, selectedTime - 0.06));
+      refreshGhostForLayoutChange();
     });
   }
   if (ui.matchCameraFormat) {
@@ -2099,7 +2342,7 @@
       if (ui.cropPanY) ui.cropPanY.value = "0";
       resizeStage();
       renderPrompt();
-      if (!ui.ghostFrame.hidden && selectedTime !== null) updateGhost(Math.max(0, selectedTime - 0.06));
+      refreshGhostForLayoutChange();
       showToast("Đã chuyển về tỉ lệ gốc camera (không crop).");
     });
   }
@@ -2123,8 +2366,7 @@
     }
     resizeStage();
     renderPrompt();
-    if (ui.ghostFrame.hidden) return;
-    if (selectedTime !== null) updateGhost(Math.max(0, selectedTime - 0.06));
+    refreshGhostForLayoutChange();
   });
   ui.themeSelect.addEventListener("change", function () {
     document.body.dataset.theme = ui.themeSelect.value;
@@ -2138,7 +2380,7 @@
   [ui.scriptInput, ui.speed, ui.leadSpace, ui.textSize, ui.textWidth].forEach(function (input) {
     if (input) input.addEventListener("input", function () { renderPrompt(); });
   });
-  [ui.textColor, ui.textOpacity, ui.cameraZoom, ui.cropPanX, ui.cropPanY, ui.panelOpacity, ui.ghostOpacity].forEach(function (input) {
+  [ui.textColor, ui.textOpacity, ui.cameraZoom, ui.cropPanX, ui.cropPanY, ui.panelOpacity, ui.ghostOpacity, ui.ghostBlur].forEach(function (input) {
     if (input) input.addEventListener("input", function () { renderPrompt({ skipMeasure: true }); });
   });
   ui.scrollPlay.addEventListener("click", toggleScroll);
@@ -2182,6 +2424,9 @@
       lastAppliedScrollTop = 0;
       syncScrollButton();
       showToast("Đã đưa chữ về đầu đoạn.", 1400);
+    } else if (event.key === "g" || event.key === "G") {
+      event.preventDefault();
+      toggleGhostFromUi();
     } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
       event.preventDefault();
       var delta = event.key === "ArrowUp" ? 2 : -2;
@@ -2201,31 +2446,115 @@
     if (replayRunning) stopReplay({ showGhost: false, hideHint: true });
     selectedTime = Number(ui.timelineSlider.value);
     ui.timelineTime.textContent = formatTime(selectedTime);
+    window.clearTimeout(ghostScrubTimer);
+    if (ghostManualOff) return;
+    syncGhostOverlay();
+    ghostScrubTimer = window.setTimeout(function () {
+      if (recorder || replayRunning || ghostManualOff) return;
+      updateGhost(Math.max(0, selectedTime - 0.05), { silent: true, force: true });
+    }, 220);
   });
-  ui.timelineSlider.addEventListener("change", function () { updateGhost(Number(ui.timelineSlider.value)); });
+  ui.timelineSlider.addEventListener("change", function () {
+    window.clearTimeout(ghostScrubTimer);
+    ghostManualOff = false;
+    updateGhost(Math.max(0, Number(ui.timelineSlider.value) - 0.05), { silent: true, force: true });
+  });
   ui.goToEnd.addEventListener("click", function () {
     if (replayRunning) stopReplay({ showGhost: false, hideHint: true });
+    window.clearTimeout(ghostScrubTimer);
     selectedTime = totalDuration();
     ui.timelineSlider.value = String(selectedTime);
     ui.timelineTime.textContent = formatTime(selectedTime);
-    updateGhost(Math.max(0, selectedTime - 0.06));
+    ghostManualOff = false;
+    updateGhost(Math.max(0, selectedTime - 0.06), { force: true, updateHint: true });
   });
   if (ui.deleteLastClip) {
     ui.deleteLastClip.addEventListener("click", function () {
       if (!clips.length || recorder || exportRunning) return;
+      window.clearTimeout(ghostScrubTimer);
       stopReplay({ showGhost: false, hideHint: true });
       clips.pop();
       if (clips.length) {
         selectedTime = totalDuration();
         updateTimeline();
-        updateGhost(Math.max(0, selectedTime - 0.06));
+        if (ghostSourceMode !== "image" && !ghostManualOff) updateGhost(Math.max(0, selectedTime - 0.06), { force: true, silent: true });
+        else syncGhostOverlay();
         showToast("Đã xóa lượt quay cuối. Còn " + clips.length + " lượt (" + formatTime(selectedTime) + ").", 2800);
       } else {
         selectedTime = null;
+        clearVideoGhostCache();
         hideGhost();
+        syncGhostOverlay();
         updateTimeline();
         showToast("Đã xóa hết lượt quay.", 2200);
       }
+    });
+  }
+  if (ui.ghostSwitch) {
+    ui.ghostSwitch.addEventListener("click", function () {
+      setGhostEnabled(ui.ghostSwitch.getAttribute("aria-checked") !== "true");
+    });
+  }
+  if (ui.ghostToggleStage) ui.ghostToggleStage.addEventListener("click", toggleGhostFromUi);
+  if (ui.ghostPeekButton) {
+    ui.ghostPeekButton.addEventListener("contextmenu", function (event) { event.preventDefault(); });
+    ui.ghostPeekButton.addEventListener("pointerdown", function (event) {
+      event.preventDefault();
+      if (!canDisplayGhost()) return;
+      ghostPeekActive = true;
+      syncGhostOverlay();
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(function (eventName) {
+      ui.ghostPeekButton.addEventListener(eventName, function () {
+        if (!ghostPeekActive) return;
+        ghostPeekActive = false;
+        syncGhostOverlay();
+      });
+    });
+    window.addEventListener("pointerup", function () {
+      if (!ghostPeekActive) return;
+      ghostPeekActive = false;
+      syncGhostOverlay();
+    });
+    window.addEventListener("blur", function () {
+      if (!ghostPeekActive) return;
+      ghostPeekActive = false;
+      syncGhostOverlay();
+    });
+  }
+  if (ui.ghostFromVideo) {
+    ui.ghostFromVideo.addEventListener("click", function () {
+      if (!clips.length) {
+        showToast("Chưa có lượt quay nào. Hãy quay một đoạn hoặc bấm 'Chọn ảnh mẫu từ máy'.", 3200);
+        return;
+      }
+      window.clearTimeout(ghostScrubTimer);
+      ghostSourceMode = "video";
+      ghostCustomImage = null;
+      ghostManualOff = false;
+      if (ui.ghostFlipImage) ui.ghostFlipImage.checked = false;
+      var t = selectedTime !== null ? selectedTime : totalDuration();
+      updateGhost(Math.max(0, t - 0.05), { force: true, updateHint: true });
+    });
+  }
+  if (ui.ghostUploadButton && ui.ghostImageInput) {
+    ui.ghostUploadButton.addEventListener("click", function () { ui.ghostImageInput.click(); });
+    ui.ghostImageInput.addEventListener("change", function () {
+      var file = ui.ghostImageInput.files && ui.ghostImageInput.files[0];
+      ui.ghostImageInput.value = "";
+      if (file) loadCustomGhostImage(file);
+    });
+  }
+  if (ui.ghostFlipImage) {
+    ui.ghostFlipImage.addEventListener("change", function () {
+      if (ghostCustomImage) renderCustomGhostImage();
+      syncGhostOverlay();
+    });
+  }
+  if (ui.ghostKeepRecording) {
+    ui.ghostKeepRecording.addEventListener("change", function () {
+      syncGhostOverlay();
+      scheduleSavePreferences();
     });
   }
   ui.replayButton.addEventListener("click", toggleReplay);
@@ -2335,5 +2664,7 @@
   syncCombinedButton();
   resizeStage();
   updateTimeline();
+  applyGhostAppearance();
+  syncGhostOverlay();
   if (!window.MediaRecorder) ui.recordButton.title = "Mở bằng trình duyệt hỗ trợ MediaRecorder";
 })();
