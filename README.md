@@ -1,4 +1,4 @@
-# Khung nói — Teleprompter
+# RunnyScript — Teleprompter
 
 Ứng dụng web tĩnh, chạy ngay trên thiết bị. Không cần cài thư viện hay gửi video lên máy chủ.
 

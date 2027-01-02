@@ -139,8 +139,8 @@
     window.clearTimeout(prefsSaveTimer);
     prefsSaveTimer = null;
     try {
-      window.localStorage.setItem("khungnoi-script", ui.scriptInput.value || "");
-      window.localStorage.setItem("khungnoi-prefs", JSON.stringify({
+      window.localStorage.setItem("runnyscript-script", ui.scriptInput.value || "");
+      window.localStorage.setItem("runnyscript-prefs", JSON.stringify({
         prefsVersion: PREFS_VERSION,
         speed: ui.speed.value, leadSpace: ui.leadSpace.value, textSize: ui.textSize.value, textWidth: ui.textWidth.value,
         textColor: ui.textColor.value, textOpacity: ui.textOpacity.value,
@@ -1799,7 +1799,7 @@
       var link = document.createElement("a");
       var downloadUrl = URL.createObjectURL(blob);
       link.href = downloadUrl;
-      link.download = "khung-noi-video-" + new Date().toISOString().slice(0, 10) + "." + extension;
+      link.download = "runnyscript-video-" + new Date().toISOString().slice(0, 10) + "." + extension;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -1985,9 +1985,12 @@
 
   function restorePreferences() {
     try {
-      var savedScript = window.localStorage.getItem("khungnoi-script");
+      var savedScript = window.localStorage.getItem("runnyscript-script");
+      if (savedScript === null) savedScript = window.localStorage.getItem("khungnoi-script");
       if (savedScript !== null) ui.scriptInput.value = savedScript;
-      var saved = JSON.parse(window.localStorage.getItem("khungnoi-prefs") || "{}");
+      var rawPrefs = window.localStorage.getItem("runnyscript-prefs");
+      if (!rawPrefs) rawPrefs = window.localStorage.getItem("khungnoi-prefs");
+      var saved = JSON.parse(rawPrefs || "{}");
       if (saved.speed !== undefined && saved.speed !== null) {
         var savedSpeed = Number(saved.speed);
         if (isFinite(savedSpeed)) {

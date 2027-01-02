@@ -1,6 +1,6 @@
 {
-  "name": "Khung nói — Teleprompter",
-  "short_name": "Khung nói",
+  "name": "RunnyScript — Teleprompter",
+  "short_name": "RunnyScript",
   "description": "Teleprompter quay video, căn lại tư thế và ghép các lượt quay ngay trên thiết bị.",
   "lang": "vi",
   "start_url": "./",
